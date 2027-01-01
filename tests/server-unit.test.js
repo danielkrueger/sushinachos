@@ -78,6 +78,44 @@ test('nextChange returns the next instant the live state flips, capped at endsAt
   assert.equal(ended, null);
 });
 
+test('nextChange gives the same answer as checking every single minute', () => {
+  const everyMinute = (campaign, now) => {
+    const endsAt = campaign.endsAt.getTime(), live = campaignsLib.isLive(campaign, now);
+    let cursor = Math.ceil(now.getTime() / 60000) * 60000;
+    for (let i = 0; i < 8 * 24 * 60; i++, cursor += 60000) {
+      if (cursor >= endsAt) break;
+      if (campaignsLib.isLive(campaign, new Date(cursor)) !== live) return cursor;
+    }
+    return endsAt;
+  };
+  const now = new Date('2026-09-15T14:07:31.000Z'), hour = 3600 * 1000;
+  const at = h => new Date(now.getTime() + h * hour);
+  const base = { status: 'active', startsAt: at(-24), endsAt: at(40) };
+  const cases = [
+    base,
+    { ...base, startsAt: at(5.3) },
+    { ...base, endsAt: at(0.4) },
+    { ...base, weekdays: [2] },
+    { ...base, weekdays: [3], startsAt: at(20.2) },
+    { ...base, dailyStart: '18:00', dailyEnd: '21:00' },
+    { ...base, dailyStart: '11:07', dailyEnd: '11:45' },
+    { ...base, dailyStart: '22:30', dailyEnd: '02:15', weekdays: [2, 3] },
+    { ...base, dailyStart: '10:00', dailyEnd: '10:00' },
+    { ...base, status: 'paused' }
+  ];
+  for (const campaign of cases) assert.equal(campaignsLib.nextChange(campaign, now).getTime(), everyMinute(campaign, now), JSON.stringify(campaign));
+});
+
+test('nextChange converts the time zone only when the state can flip, because every visit to the site runs it', () => {
+  const original = Intl.DateTimeFormat.prototype.formatToParts;
+  let calls = 0;
+  Intl.DateTimeFormat.prototype.formatToParts = function (...args) { calls++; return original.apply(this, args); };
+  try {
+    campaignsLib.nextChange({ status: 'active', startsAt: '2026-09-01T00:00:00Z', endsAt: '2026-10-30T00:00:00Z' }, new Date('2026-09-15T14:07:31.000Z'));
+  } finally { Intl.DateTimeFormat.prototype.formatToParts = original; }
+  assert.ok(calls >= 1 && calls < 5, `${calls} conversions`);
+});
+
 test('nextChange caps at endsAt when the campaign never goes live again inside the window', () => {
   const campaign = baseCampaign({
     startsAt: '2026-01-01T00:00:00.000Z',
