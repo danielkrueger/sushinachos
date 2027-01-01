@@ -101,8 +101,10 @@ window.ChefJohnCampaigns = (() => {
             const res = await fetch('api/plays', { method: 'POST', headers, body: JSON.stringify(body) });
             let data = {};
             try { data = await res.json(); } catch (e) { /* resposta sem corpo */ }
-            if (res.status === 401) clearLocalPlayer();
-            if (!res.ok) return { ok: false, error: data.error || 'Não foi possível registrar sua partida agora.' };
+            // Só o cadastro que não existe mais sai do aparelho; sessão vencida também responde 401.
+            const noPlayer = res.status === 401 && data.code === 'player';
+            if (noPlayer) clearLocalPlayer();
+            if (!res.ok) return { ok: false, noPlayer, error: data.error || 'Não foi possível registrar sua partida agora.' };
             return Object.assign({ ok: true }, data);
         } catch (e) {
             return { ok: false, error: 'Sem conexão agora. Sua pontuação continua salva neste aparelho.' };

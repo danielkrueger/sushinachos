@@ -33,6 +33,7 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 - `js/covers.js` — capas dinâmicas do menu renderizadas no próprio Canvas.
 - `js/3d/` — desenho 3D da Corrida, aberto pelo menu quando há WebGL2/importmap; sem isso, ou se o WebGL cair no meio, `main.js` segue com `PizzaRunnerGame` (2D). `/?3d=1` abre direto na corrida e `/?3d=0` força o 2D. Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não chama a API (pontuação, ranking e campanhas ficam em `main.js`, iguais nas duas versões). As regras (classe `RunnerRules` em `js/pizza-runner.js`) são as mesmas do jogo 2D: mude lá, nunca no desenho. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
 - `server.js` — servidor Node único (só `pg` como dependência): serve estáticos (`index.html`, `css/`, `js/`, `assets/`) e expõe as APIs de ranking, campanhas e admin (`/admin` serve `admin.html`).
+- `lib/runner-limits.js` — teto de pontos e tempo mínimo por entrega da corrida, calculados com o próprio `js/pizza-runner.js` no servidor. Mudou velocidade, etapas ou moedas em `RunnerRules`? Rode `tests/runner-limits.test.cjs`: ele prova que nenhuma corrida de verdade é recusada.
 
 ## Umami
 

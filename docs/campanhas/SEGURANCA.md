@@ -29,9 +29,10 @@ Isso fecha a lacuna acima ao custo de depender de um provedor de WhatsApp Busine
 ## Autenticação e sessão
 
 - **Sessão de jogo** (`POST /api/session` → usada por `/api/ranking` e `/api/plays`):
-  token HMAC-SHA256 de uso único, ligado ao IP que a criou, com TTL de 3h. Consumido
-  atomicamente (estado `open → pending → used`); em erro na gravação, volta para `open`
-  para permitir nova tentativa com a mesma sessão.
+  token HMAC-SHA256 de uso único, ligado ao IP, ao jogo e ao cadastro que a abriram, com TTL de
+  3h. Sem cadastro, a sessão fica livre para quem se cadastrar depois de jogar. Reservada antes do
+  primeiro `await` (estado `open → pending → used`), então envios simultâneos gravam uma partida
+  só; em erro ou recusa, volta para `open` para permitir nova tentativa com a mesma sessão.
 - **Token do jogador** (`X-Player-Token`): HMAC-SHA256 sobre `{pid, iat, v:1}`, validade de
   400 dias, sem estado no servidor (não pode ser revogado antes de expirar) **exceto** que
   toda rota que o usa também confere `deleted_at IS NULL` no banco — por isso a exclusão
@@ -43,6 +44,27 @@ Isso fecha a lacuna acima ao custo de depender de um provedor de WhatsApp Busine
   próxima chamada, não só no próximo login.
 - Todas as comparações de assinatura usam `crypto.timingSafeEqual`. Nenhuma sessão, token ou
   cookie é aceito com tamanho fora do esperado antes da comparação (evita amplificação).
+
+## Pontuação enviada pelo navegador
+
+O navegador ainda calcula `score`, `duration` e `deliveries`. O servidor (`playProblem` em
+`lib/validation.js`) recusa o que não cabe no tempo que **ele** mediu desde a abertura da sessão:
+
+- **Duração:** até 2 s acima do tempo da sessão (arredondamento e relógio). O navegador espera o
+  que faltar antes de enviar, então rede lenta não causa recusa. Os tetos usam o menor dos tempos.
+- **Corrida** (`lib/runner-limits.js`): uma corrida sem erros, com turbo sempre que recarrega e
+  todas as pimentas, mais 3% e 0,5 s. As moedas têm o teto da média da pista mais 6 desvios. Com
+  isso o teto fica de 10% a 21% acima da melhor corrida simulada e a 1ª entrega exige 55 s. Os
+  pontos também precisam combinar com as entregas.
+- **Pega e Ninja:** continuam com os tetos folgados por segundo (`SCORE_LIMITS`).
+- **Partidas sobrepostas:** cada partida ocupa `duration` segundos do cadastro
+  (`players.played_until`), com 5 s de folga que não se acumulam. Partidas que não cabem no tempo
+  real respondem `409`. A trava é `FOR NO KEY UPDATE`: com `FOR UPDATE`, campanhas coletivas
+  geram impasse no PostgreSQL (o PGlite dos testes não mostra isso).
+- **Campanhas por número de partidas:** só contam partidas com 15 s ou mais e algum ponto.
+
+Ainda é possível inventar uma partida plausível: esperar o tempo de verdade e enviar um resultado
+abaixo do teto. Só recalcular a partida no servidor fecha essa brecha.
 
 ## Senhas
 

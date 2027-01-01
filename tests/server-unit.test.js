@@ -245,9 +245,17 @@ test('normalizeCouponCode accepts lowercase, missing hyphens and stray spaces', 
 
 // ---- lib/validation ----
 
-test('validatePlayInput enforces the deliveries cap based on duration and game', () => {
-  assert.ok(validation.validatePlayInput({ game: 'runner', score: 100, duration: 90, deliveries: 3 }));
-  assert.equal(validation.validatePlayInput({ game: 'runner', score: 100, duration: 10, deliveries: 3 }), null);
+test('deliveries belong to the runner and need the time and the points they take', () => {
+  const problem = (score, duration, deliveries, elapsed = duration) => validation.playProblem(
+    validation.validatePlayInput({ game: 'runner', score, duration, deliveries }), elapsed);
+  assert.equal(problem(600, 70, 1), null);
+  assert.equal(problem(600, 50, 1), 'entregas inválidas');
+  assert.equal(problem(600, 70, 1, 50), 'duração inválida');
+  assert.equal(problem(1500, 120, 2), 'entregas inválidas');
+  assert.equal(problem(100, 70, 1), 'pontuação não combina com as entregas');
+  assert.equal(problem(1500, 170, 0), 'pontuação não combina com as entregas');
+  assert.equal(problem(1500, 170, null), 'pontuação não combina com as entregas');
+  assert.equal(problem(100, 21600, 1e9), 'entregas inválidas');
   assert.equal(validation.validatePlayInput({ game: 'catcher', score: 100, duration: 90, deliveries: 1 }), null);
   const noDeliveries = validation.validatePlayInput({ game: 'catcher', score: 100, duration: 10 });
   assert.equal(noDeliveries.deliveries, null);

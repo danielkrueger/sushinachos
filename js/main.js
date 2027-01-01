@@ -15,7 +15,7 @@ const ChefJohnGames = (() => {
     let bestScores = {};
 
     // ---- Ranking / telemetry state ----
-    let apiSession = null;       // signed one-use session token from POST /api/session
+    let apiSession = null;       // { token: Promise, readyAt } of this play: one-use session from POST /api/session
     let playElapsed = 0;         // seconds of actual gameplay (paused/tutorial time excluded)
     let lastPlayerName = '';     // remembered ranking name, own localStorage key
     let pendingRanking = null;   // { game, score, duration, deliveries } captured at game over
@@ -564,7 +564,12 @@ const ChefJohnGames = (() => {
         trackedDeliveryStage = -1;
         apiSession = null;
         if (window.ChefJohnRanking) {
-            window.ChefJohnRanking.createSession().then(token => { apiSession = token; });
+            const session = { readyAt: 0 };
+            session.token = window.ChefJohnRanking.createSession(currentGameType).then(token => {
+                session.readyAt = performance.now();
+                return token;
+            });
+            apiSession = session;
         }
         const running = currentGameType === 'runner';
         screens.game.classList.toggle('is-3d', running);
@@ -1201,15 +1206,29 @@ const ChefJohnGames = (() => {
     }
 
     async function submitRegisteredPlay() {
-        if (!pendingRanking) return;
+        const play = pendingRanking, session = apiSession;
+        if (!play) return;
         const status = document.getElementById('gameover-status');
         status.classList.remove('hidden');
         status.textContent = 'Registrando sua pontuação…';
-        const { game, score, duration, deliveries } = pendingRanking;
-        const result = await window.ChefJohnCampaigns.submitPlay(apiSession, game, score, duration, deliveries);
-        apiSession = null; // the one-time session was spent (or already invalid) either way
+        apiSession = null; // one use; a new play may open its own session while this one is being sent
+        const token = session && await session.token;
+        if (!token) {
+            if (pendingRanking === play) status.textContent = 'Não foi possível registrar sua pontuação agora.';
+            return;
+        }
+        // O servidor mede a partida desde a abertura da sessão. Se a rede atrasou a abertura, espera o
+        // tempo que falta, para uma partida de verdade nunca parecer mais longa que a sessão.
+        const early = play.duration * 1000 - (performance.now() - session.readyAt);
+        if (early > 0) await new Promise(resolve => setTimeout(resolve, early));
+        const result = await window.ChefJohnCampaigns.submitPlay(token, play.game, play.score, play.duration, play.deliveries);
         if (!result.ok) {
+            if (pendingRanking !== play) return; // já começou outra partida
             status.textContent = result.error || 'Não foi possível registrar sua pontuação agora.';
+            if (result.noPlayer) { // a partida continua valendo para quem se cadastrar de novo
+                apiSession = session;
+                document.getElementById('register-invite').classList.remove('hidden');
+            }
             return;
         }
         status.classList.add('hidden');
@@ -1246,7 +1265,9 @@ const ChefJohnGames = (() => {
             bar.appendChild(fill);
             const numbers = document.createElement('div');
             numbers.className = 'campaign-progress-numbers';
-            numbers.textContent = `${c.progressBefore.toLocaleString('pt-BR')} → ${c.progress.toLocaleString('pt-BR')} / ${c.target.toLocaleString('pt-BR')}` + (c.completed ? ' ✅' : '');
+            numbers.textContent = c.minSeconds
+                ? `Esta partida foi curta demais: jogue pelo menos ${c.minSeconds} segundos para contar.`
+                : `${c.progressBefore.toLocaleString('pt-BR')} → ${c.progress.toLocaleString('pt-BR')} / ${c.target.toLocaleString('pt-BR')}` + (c.completed ? ' ✅' : '');
             row.appendChild(label);
             row.appendChild(bar);
             row.appendChild(numbers);

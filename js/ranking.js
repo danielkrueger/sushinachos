@@ -7,9 +7,13 @@
 // ============================================================
 
 window.ChefJohnRanking = (() => {
-    async function createSession() {
+    // A sessão vale para este jogo e, com cadastro neste aparelho, só para ele.
+    async function createSession(game) {
         try {
-            const res = await fetch('api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+            const headers = { 'Content-Type': 'application/json' };
+            const token = window.ChefJohnCampaigns && window.ChefJohnCampaigns.getToken();
+            if (token) headers['X-Player-Token'] = token;
+            const res = await fetch('api/session', { method: 'POST', headers, body: JSON.stringify({ game }) });
             if (!res.ok) return null;
             const data = await res.json();
             return typeof data.session === 'string' ? data.session : null;
