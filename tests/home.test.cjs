@@ -43,3 +43,8 @@ test('the restaurant gets an empty lot instead of covering the houses behind it'
     assert.match(js, /wide = tileHouses \* 0\.4/);
     assert.match(js, /classList\.toggle\('lot', near\)/);
 });
+
+test('the cover of the big game card keeps to its own row in Safari', () => {
+    const rule = css.match(/\.game-btn\[data-game=runner\] \.game-cover \{ grid-area[^}]*\}/)[0];
+    assert.match(rule, /align-self: stretch; height: auto;/);
+});
