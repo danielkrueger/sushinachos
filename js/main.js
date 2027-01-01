@@ -89,7 +89,7 @@ const ChefJohnGames = (() => {
             runner: {
                 icon: '🏃',
                 title: 'Entrega Sushinachos',
-                text: 'A próxima entrega é sua!\n\n👉 Deslize para os lados: troque de faixa.\n👆 Deslize para cima: pule as barreiras e os buracos.\n👇 Deslize para baixo: passe sob os toldos.\n⚡ Botão TURBO: toque no botão para acelerar por alguns segundos!\n\nEntregue o pedido de sushi & nachos, volte ao Sushinachos para pegar o próximo e siga assim! Cada chegada vale 100 SN Coin de bônus, e a corrida fica mais longa e mais rápida.'
+                text: '' // a abertura da corrida só tem o botão de jogar
             },
             ninja: {
                 icon: '⚔️',
@@ -106,7 +106,7 @@ const ChefJohnGames = (() => {
             runner: {
                 icon: '🏃',
                 title: 'Entrega Sushinachos',
-                text: 'A próxima entrega é sua!\n\n← → ou A / D: troque de faixa.\n↑, Barra de Espaço ou W: pule as barreiras e os buracos.\n↓ ou S: deslize sob os toldos.\n⚡ Tecla Shift (ou clique em TURBO): acelere por alguns segundos!\n\nEntregue o pedido de sushi & nachos, volte ao Sushinachos para pegar o próximo e siga assim! Cada chegada vale 100 SN Coin de bônus, e a corrida fica mais longa e mais rápida.'
+                text: '' // a abertura da corrida só tem o botão de jogar
             },
             ninja: {
                 icon: '⚔️',
@@ -320,13 +320,6 @@ const ChefJohnGames = (() => {
             resumeGame();
         });
         document.getElementById('register-invite-btn').addEventListener('click', () => openRegisterModal({ from: 'gameover' }));
-        document.getElementById('runner-graphics').addEventListener('click', e => {
-            const value = e.target.dataset?.graphics;
-            if (!value) return;
-            window.SushinachosRun3D.choose(value);
-            if (stage3d && !stage3d.setQuality(value)) { window.SushinachosRun3D.unload(stage3d); stage3d = null; }
-            prepareRunner();
-        });
     }
 
     function setupRewardsListeners() {
@@ -469,7 +462,6 @@ const ChefJohnGames = (() => {
         fillTutorial(gameType);
         document.getElementById('tutorial-overlay').classList.remove('hidden');
         document.getElementById('runner-controls').classList.toggle('hidden', gameType !== 'runner');
-        document.getElementById('runner-graphics').classList.toggle('hidden', gameType !== 'runner' || !window.SushinachosRun3D?.supported());
         setStartButton(false);
         if (gameType === 'runner') prepareRunner();
         else actuallyStartGame();
@@ -486,13 +478,13 @@ const ChefJohnGames = (() => {
     function setStartButton(waiting) {
         const button = document.getElementById('tutorial-start-btn');
         button.disabled = waiting;
-        button.textContent = waiting ? 'Montando a orla…' : 'Bora jogar! →';
+        button.textContent = 'Bora jogar! →';
+        document.querySelector('.tutorial-content').classList.toggle('loading', waiting); // css/3d.css
     }
 
-    // O cenário da corrida é montado enquanto o tutorial está na tela.
+    // O cenário da corrida é montado com o loading na tela de abertura.
     async function prepareRunner() {
         const run3d = window.SushinachosRun3D, ticket = ++runnerTicket;
-        document.querySelectorAll('[data-graphics]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.graphics === run3d?.choice())));
         fillTutorial('runner');
         if (!stage3d) {
             cancelAnimationFrame(animationFrameId);

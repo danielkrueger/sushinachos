@@ -39,7 +39,8 @@ export async function createStage({ host, quality, onLost }) {
     await breathe();
 
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, first = matchMedia('(pointer: coarse)').matches ? 'media' : 'alta';
-    let fixed = quality !== 'auto', level = fixed ? quality : first;
+    const fixed = quality !== 'auto';
+    let level = fixed ? quality : first;
 
     const renderer = new THREE.WebGLRenderer({ antialias: level === 'baixa', powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
@@ -224,14 +225,8 @@ export async function createStage({ host, quality, onLost }) {
     effects.update(3, 0, 0, 0, false); rain.mesh.visible = false; rules = null;
 
     const self = {
-        draw, resize, dispose, lost,
+        draw, resize, lost,
         coin(x, y) { effects.coin(x * side, y); },
-        // Devolve false quando a malha montada não serve para a qualidade pedida e o cenário precisa ser refeito.
-        setQuality(name) {
-            const target = name === 'auto' ? first : name;
-            if (target === 'alta' && !fine || QUALITY[target].chunks > chunks.length) return false;
-            fixed = name !== 'auto'; applyQuality(target); return true;
-        },
         musicFor: stage => MOODS[stage % MOODS.length].music,
         createGame: (w, h, done) => new Runner3D(self, w, h, done),
         get level() { return level; }

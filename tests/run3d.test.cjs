@@ -5,21 +5,18 @@ const path=require('node:path');
 const vm=require('node:vm');
 const own=fs.readdirSync('js/3d').filter(f=>f.endsWith('.js')).map(f=>path.join('js/3d',f));
 
-function boot({webgl=true,importmap=true,saved={}}={}){
- const window={},store=new Map(Object.entries(saved));
- vm.runInNewContext(fs.readFileSync('js/3d/boot.js','utf8'),{window,console,HTMLScriptElement:{supports:()=>importmap},
-  localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
+function boot({webgl=true,importmap=true}={}){
+ const window={};
+ vm.runInNewContext(fs.readFileSync('js/3d/boot.js','utf8'),{window,console,URLSearchParams,location:{search:''},HTMLScriptElement:{supports:()=>importmap},
   document:{createElement:()=>({getContext:()=>webgl?{getExtension:()=>null}:null})}});
- return {run:window.SushinachosRun3D,store};
+ return {run:window.SushinachosRun3D};
 }
-test('the runner opens only with WebGL2 and import maps, and an old 2D choice falls back to auto',()=>{
+test('the runner opens only with WebGL2 and import maps',()=>{
  assert.equal(boot().run.supported(),true);
  for(const options of [{webgl:false},{importmap:false}])assert.equal(boot(options).run.supported(),false,JSON.stringify(options));
- const {run}=boot({saved:{sushinachosRunnerGraphics:'2d',sushinachosRunnerSlow:'1'}});assert.equal(run.choice(),'auto');assert.equal(run.supported(),true);
 });
-test('choosing a quality is remembered',()=>{
- const {run,store}=boot();run.choose('baixa');assert.equal(run.choice(),'baixa');assert.equal(store.get('sushinachosRunnerGraphics'),'baixa');
- run.choose('auto');assert.equal(store.has('sushinachosRunnerGraphics'),false);
+test('the opening screen has a loading and no graphics choice',()=>{
+ const html=fs.readFileSync('index.html','utf8');assert.match(html,/class="runner-loading"/);assert.doesNotMatch(html,/data-graphics/);
 });
 test('the 3D runner only draws: it inherits the rules and overrides none of them',()=>{
  const body=fs.readFileSync('js/3d/game.js','utf8').split('class Runner3D extends RunnerRules')[1];
