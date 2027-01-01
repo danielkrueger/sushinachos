@@ -41,7 +41,7 @@
         heroX = narrow ? width / 2 : Math.min(width * 0.74, width / 2 + 330);
         runner.style.width = runner.style.height = big + 'px'; runner.style.marginLeft = -big / 2 + 'px';
         tileHouses = houses.clientHeight * 5.376; tilePalms = palms.clientHeight * 1344 / 276;
-        const wide = restaurant.clientHeight * 922 / 355; homeX = narrow ? (width - wide) / 2 : width * 0.56 - wide / 2;
+        const wide = tileHouses * 0.4; homeX = narrow ? (width - wide) / 2 : width * 0.56 - wide / 2;
         for (const f of floats) { f.px = f.size * (narrow ? 0.66 : clamp(width / 1400, 0.75, 1.15)); f.el.style.width = f.px + 'px'; }
         if (resized) garlands.forEach(hangFlags);
         draw();
@@ -51,17 +51,27 @@
     let at = menu.scrollTop, speed = 0, swing = 0, back = false, running = false, still = 0;
     const move = (el, x, y, rest = '') => { el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)${rest}`; };
     // 0 na abertura e na chegada, 1 no meio da página: some o sol, as casas viram silhueta e as comidas saem.
+    const arriving = s => s > (end + height * 0.4) / 2; // meio do trecho calmo: a troca passa despercebida
     function quiet(s) {
         const k = clamp((s / height - 0.3) / 0.4, 0, 1) * (calm ? 1 : clamp((end - s) / (height * 0.3), 0, 1));
-        veil.style.opacity = k.toFixed(3); restaurant.style.opacity = (1 - k).toFixed(3); houses.style.opacity = palms.style.opacity = (1 - k * 0.86).toFixed(3);
+        const near = arriving(s);
+        veil.style.opacity = k.toFixed(3); houses.style.opacity = (1 - k * 0.86).toFixed(3);
+        restaurant.style.opacity = near ? houses.style.opacity : 0; palms.style.opacity = near ? 0 : houses.style.opacity;
         snacks.style.opacity = (1 - clamp((s / height - 0.3) / 0.3, 0, 1)).toFixed(3);
+    }
+    // Na segunda metade da página, o restaurante ocupa o lugar de quatro casas e anda junto com a rua, sem nada atrás dele.
+    let lot = null;
+    function placeStreet(s) {
+        const near = arriving(s), x = homeX + (end - s) * 0.27, shift = near ? mod(tileHouses * 0.1 - x, tileHouses) : mod(s * 0.27, tileHouses);
+        move(houses, -shift, 0); move(restaurant, x, 0); houses.classList.toggle('lot', near);
+        const next = near ? Math.round(x + shift) : null;
+        if (next !== lot) { lot = next; if (near) houses.style.setProperty('--lot', next + 'px'); }
     }
     function draw() {
         const s = clamp(at, 0, end), progress = s / end, t = clamp(s / (height * 0.42), 0, 1), ease = t * t * (3 - 2 * t), world = s * 0.9;
         const last = clamp(1 - (end - s) / (height * 0.5), 0, 1), x = lerp(heroX, lerp(width * (narrow ? 0.2 : 0.13), width * (narrow ? 0.5 : 0.56), last * last), ease);
-        move(houses, -mod(world * 0.3, tileHouses), 0); move(palms, -mod(world * 0.55, tilePalms), 0); move(lane, -mod(world, 130), 0);
+        placeStreet(s); move(palms, -mod(world * 0.55, tilePalms), 0); move(lane, -mod(world, 130), 0);
         move(sun, 0, -s * 0.03, ` rotate(${(s * 0.02).toFixed(2)}deg)`);
-        move(restaurant, homeX + (end - s) * 0.9, 0);
         for (const f of floats) move(f.el, (narrow ? f.nx : f.x) / 100 * width - f.px / 2, (narrow ? f.ny : f.y) / 100 * height - s * f.speed, ` rotate(${(s * f.spin).toFixed(1)}deg)`);
         const moving = s > 24;
         runner.classList.toggle('moving', moving);
@@ -91,7 +101,7 @@
     $('.play-btn').addEventListener('click', () => document.getElementById('games-title').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }));
     new ResizeObserver(measure).observe(content); new ResizeObserver(measure).observe(menu);
     // Com menos movimento, o cenário fica parado e o mascote sai junto com a abertura.
-    menu.addEventListener('scroll', calm ? () => { runner.style.translate = `0 ${-menu.scrollTop}px`; quiet(menu.scrollTop); } : wake, { passive: true });
+    menu.addEventListener('scroll', calm ? () => { runner.style.translate = `0 ${-menu.scrollTop}px`; quiet(menu.scrollTop); placeStreet(arriving(menu.scrollTop) ? end : 0); } : wake, { passive: true });
     if (calm) at = 0;
     measure(); document.fonts?.ready.then(measure);
 })();

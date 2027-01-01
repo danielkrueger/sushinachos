@@ -24,7 +24,9 @@
 /* As larguras acompanham a proporção das imagens (js/home.js repete cada uma na mesma medida). */
 .layer-houses { height: var(--houses); width: calc(100% + var(--houses) * 5.376); background-image: url(../assets/home/rua.webp); }
 .layer-palms { height: calc(var(--houses) * .66); width: calc(100% + var(--houses) * 3.214); background-image: url(../assets/home/palmeiras.webp); }
-.restaurant { position: absolute; left: 0; bottom: calc(var(--road) - 3px); height: calc(var(--houses) * .84); will-change: transform; }
+.restaurant { position: absolute; left: 0; bottom: calc(var(--road) - 3px); height: calc(var(--houses) * .828); will-change: transform; }
+/* Terreno do restaurante: quatro das dez casas da imagem saem inteiras, na posição que js/home.js calcula. */
+.layer-houses.lot { mask: linear-gradient(90deg, #000 var(--lot), #0000 0 calc(var(--lot) + var(--houses) * 2.1504), #000 0); }
 .float { position: absolute; left: 0; top: 0; will-change: transform; }
 .float img { display: block; width: 100%; filter: drop-shadow(0 10px 8px #7a200a55); animation: bob 3.4s ease-in-out infinite alternate; }
 .float:nth-of-type(even) img { animation-delay: -1.7s; }
