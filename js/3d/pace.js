@@ -20,3 +20,17 @@ export function createPace(first) {
         }
     };
 }
+
+// Resumo de uma partida para as estatísticas: nível gráfico no começo e no fim, trocas e média de quadros por segundo.
+export function createTally(first) {
+    let level = first, changes = 0, frames = 0, seconds = 0;
+    return {
+        frame(time) { frames++; seconds += time; },
+        change(next) { level = next; changes++; },
+        report() {
+            const data = { detail_start: first, detail_end: level, detail_changes: changes };
+            if (seconds >= 1) data.fps = Math.round(frames / seconds);
+            return data;
+        }
+    };
+}

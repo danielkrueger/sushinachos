@@ -21,7 +21,7 @@ test('a mood test run never becomes points, a record or a submitted play',()=>{
  const run=testStage=>{
   const sent=[],el=()=>({style:{},classList:{remove(){}},focus(){}});
   const s={testStage,finished:false,isPaused:false,window:{},currentGameType:'runner',currentGame:{deliveries:1},bestScores:{runner:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
-   cancelAnimationFrame(){},track(){},playStats(){},saveData(){},updatePointsDisplay(){},performance:{now:()=>0},document:{getElementById:el},handlePostGamePlayerFlow:n=>sent.push(n)};
+   cancelAnimationFrame(){},track(){},endStats(){},saveData(){},updatePointsDisplay(){},performance:{now:()=>0},document:{getElementById:el},handlePostGamePlayerFlow:n=>sent.push(n)};
   vm.createContext(s);vm.runInContext(body+';handleGameOver(300)',s);
   return [s.totalPoints,s.bestScores.runner,s.pendingRanking?.score??null,sent[0]];
  };

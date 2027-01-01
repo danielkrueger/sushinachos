@@ -64,11 +64,16 @@ const ChefJohnGames = (() => {
         return data;
     }
 
+    // End of a play: the 3D run adds its graphics level and frame rate.
+    function endStats(score) {
+        return { ...playStats(score), ...currentGame?.detail?.() };
+    }
+
     // A play abandoned before game over (menu or closing the page) still reports its time.
     function trackQuit(reason) {
         if (!currentGame || finished || tutorial || quitTracked) return;
         quitTracked = true;
-        track('game_quit', { ...playStats(), reason });
+        track('game_quit', { ...endStats(), reason });
     }
 
     // ---- Platform detection ----
@@ -690,7 +695,7 @@ const ChefJohnGames = (() => {
         score = Math.max(0, Math.floor(score));
         cancelAnimationFrame(animationFrameId);
         const duration = Math.round(playElapsed * 10) / 10;
-        track('game_over', playStats(score));
+        track('game_over', endStats(score));
         const deliveries = currentGameType === 'runner' && currentGame ? currentGame.deliveries : undefined;
         const counts = testStage === null || currentGameType !== 'runner';
         pendingRanking = counts ? { game: currentGameType, score, duration, deliveries } : null;

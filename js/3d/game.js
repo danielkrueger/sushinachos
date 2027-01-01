@@ -11,7 +11,7 @@ import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
 import { createHint } from './hints.js';
 import { createGlance } from './glance.js';
-import { createPace } from './pace.js';
+import { createPace, createTally } from './pace.js';
 
 const LANE = 2.1, HOME = 9, HILL = 1.1, STEADY = ['playing', 'arriving'];
 const CROSSING = new THREE.Matrix4().makeTranslation(0, 0, -END.s), flip = new THREE.Matrix4();
@@ -101,10 +101,12 @@ export async function createStage({ host, quality, onLost }) {
         for (const m of [materials.sign, materials.coin]) for (const t of new Set([m.map, m.emissiveMap])) if (t) { t.repeat.x = side; t.offset.x = side < 0 ? 1 : 0; }
     }
     const pace = createPace(first), watch = { time: -1.5, frames: 0, last: 0 };
-    function change(next) { if (next) { applyQuality(next); watch.time = -1.5; watch.frames = 0; } }
+    function change(next) { if (next) { applyQuality(next); rules.tally.change(next); watch.time = -1.5; watch.frames = 0; } }
     function watchFrames() {
         const now = performance.now(), real = (now - watch.last) / 1000; watch.last = now;
-        if (fixed || real > 0.5) return;
+        if (real > 0.5) return;
+        rules.tally.frame(real);
+        if (fixed) return;
         watch.time += real; if (watch.time > 0) watch.frames++;
         if (watch.time < 2) return;
         const fps = watch.frames / watch.time; watch.frames = 0; watch.time = 0;
@@ -236,7 +238,7 @@ export async function createStage({ host, quality, onLost }) {
     }
     function paint(dt) { renderer.info.reset(); if (composer) composer.render(dt); else renderer.render(scene, camera); }
     function draw(next, dt) {
-        if (rules !== next) { rules = next; shown = -1; impact = false; orbit = 0; look = 0; watch.time = -1.5; watch.frames = 0; }
+        if (rules !== next) { rules = next; rules.tally ||= createTally(level); shown = -1; impact = false; orbit = 0; look = 0; watch.time = -1.5; watch.frames = 0; }
         if (shown !== rules.stage) {
             // A troca de etapa muda céu e chegada de uma vez: um clarão rápido cobre o corte.
             if (shown >= 0) { fade.classList.remove('go'); void fade.offsetWidth; fade.classList.add('go'); }
@@ -286,6 +288,8 @@ class Runner3D extends RunnerRules {
         const dt = this.elapsed; this.elapsed = 0;
         try { this.stage3d.draw(this, dt); } catch (error) { console.error('Falha ao desenhar a corrida 3D:', error); this.stage3d.lost(); }
     }
+    // Como o aparelho se saiu, para as estatísticas de fim de partida.
+    detail() { return this.tally?.report(); }
     resize(w, h) { super.resize(w, h); this.stage3d.resize(w, h); }
     onCoin() {
         const o = this.objects.find(c => c.kind === 'coin' && c.checked && !c.taken && Math.abs(c.lane - this.lane) < 0.42);

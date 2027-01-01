@@ -29,3 +29,9 @@ test('games come before the promotions, and every clickable card shows a button 
  assert.equal(html.match(/<span class="game-play">Jogar<\/span>/g).length,3);
  assert.match(fs.readFileSync('js/main.js','utf8'),/'Ver regras'/);
 });
+test('the statistics script is on the page and only sends from the published addresses',()=>{
+ const tag=html.match(/<script[^>]*data-website-id[^>]*>/)[0];
+ assert.match(tag,/defer/);assert.match(tag,/data-website-id="[0-9a-f-]{36}"/);
+ const domains=tag.match(/data-domains="([^"]+)"/)[1].split(',');
+ assert.ok(domains.includes('sushinachos.botweb.click'));assert.ok(!domains.some(d=>/localhost|127\.|192\./.test(d)));
+});
