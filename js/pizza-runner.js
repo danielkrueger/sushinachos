@@ -1,21 +1,59 @@
 // Runner rules: lanes, jump, slide, turbo, pepper, coins, obstacles and collision in world space. No canvas here;
 // the 3D scene (js/3d/game.js) draws from this state.
+// The server replays every run with this same file (lib/runner-replay.js) to know its points. So a run depends only on
+// its seed and on the moves noted in `actions`: no Math.random, no clock, and only + - * / sqrt, equal in every browser.
+// Any change in the result of a run must raise VERSION, so that tabs left open are asked to reload.
 // Rows are laid this many meters before the distance where they used to appear (75 m), so the 3D scene never shows them popping in.
 const RUNNER_LOOKAHEAD=110;
 class RunnerRules {
-    constructor(w, h, onGameOver) {
-        this.w=w; this.h=h; this.onGameOver=onGameOver; this.start();
+    static VERSION=1;
+    static STEP=1/120; // seconds of one step; frames only group steps (advance)
+    constructor(w, h, onGameOver, seed) {
+        this.w=w; this.h=h; this.onGameOver=onGameOver; this.start(seed);
     }
-    start() {
+    start(seed=Math.floor(Math.random()*2**32)) {
+        this.rng=seed|0; this.tick=0; this.clock=0; this.actions=''; this.noted=0;
         this.stage=0; this.stageStart=0; this.deliveryBonus=0; this.coasted=0; this.score=0; this.coins=0; this.distance=0; this.speed=19; this.time=0; this.deliveries=0;
         this.turboTime=0; this.turboCooldown=0; this.pepperTime=0; this.plantPepper();
         this.targetLane=1; this.lane=1; this.jump=0; this.jumpVelocity=0; this.slide=0;
         this.sectionIndex=0; this.easySectionsLeft=2; this.lastChallenge=null; this.lastActionSequence=null;
         this.state='playing'; this.objects=[]; this.spawnTimer=1.5-RUNNER_LOOKAHEAD/19; this.arrivalTime=0; this.arrivalDecel=0;
         this.touch=null; this.crashTime=0; this.damageProgress=0; this.damageDirection=1; this.impactTime=0; this.hitObject=null; this.message='Bora entregar esses pedidos!'; this.messageTime=3;
+        this.from={distance:0,lane:1,jump:0};
     }
+    random() { // mulberry32
+        this.rng=(this.rng+0x6D2B79F5)|0;
+        let t=Math.imul(this.rng^this.rng>>>15,1|this.rng);
+        t=t+Math.imul(t^t>>>7,61|t)^t;
+        return ((t^t>>>14)>>>0)/4294967296;
+    }
+    // Time of one frame: runs the whole steps that fit in it and keeps the rest for the next one.
+    advance(dt) {
+        this.clock+=dt;
+        while(this.clock>=RunnerRules.STEP&&this.state!=='ended') {
+            this.clock-=RunnerRules.STEP;
+            this.from.distance=this.distance;this.from.lane=this.lane;this.from.jump=this.jump;
+            this.update(RunnerRules.STEP);
+        }
+    }
+    // Where to draw: between the last two steps, by the time left in the clock.
+    drawn() {
+        const k=Math.min(1,this.clock/RunnerRules.STEP),at=key=>this.from[key]+(this[key]-this.from[key])*k;
+        return {distance:at('distance'),lane:at('lane'),jump:at('jump')};
+    }
+    // A move of the player. The ones with no effect are not noted.
+    act(move) {
+        if(this.state!=='playing')return;
+        const done=move==='L'?this.setLane(this.targetLane-1):move==='R'?this.setLane(this.targetLane+1):move==='J'?this.leap():move==='D'?this.duck():move==='T'&&this.turbo();
+        if(done)this.note(move);
+    }
+    // Steps since the previous move, then its letter: L, R, J, D, T or N (next stage).
+    note(move) {this.actions+=(this.tick-this.noted)+move;this.noted=this.tick;}
+    // What the server needs to replay this run.
+    report() {return {rules:RunnerRules.VERSION,steps:this.tick,actions:this.actions};}
     nextStage() {
         if(this.state!=='delivery') return;
+        this.note('N');
         // Meters braked into the destination are not scored; speed keeps growing from total distance.
         this.coasted+=this.distance-this.stageStart-this.stageLength();
         this.stage++;this.stageStart=this.distance;this.objects=[];this.arrivalTime=0;
@@ -25,7 +63,7 @@ class RunnerRules {
     }
     stageLength() {return 1500+Math.min(this.stage,4)*250;}
     // One chili pepper per stage, in the first easy section after this point.
-    plantPepper() {this.pepperAt=this.stageStart+this.stageLength()*(.3+Math.random()*.3);}
+    plantPepper() {this.pepperAt=this.stageStart+this.stageLength()*(.3+this.random()*.3);}
     stopAt() {return this.stageStart+this.stageLength()+30;}
     cruiseSpeed() {return Math.min(40,19+this.distance*.004);}
     destinationKind() {return this.stage%2?'pizzeria':'family';}
@@ -59,9 +97,9 @@ class RunnerRules {
     resize(w,h) { this.w=w;this.h=h; }
     // Drawing hook: a coin was just collected.
     onCoin() {}
-    setLane(n) { this.targetLane=Math.max(0,Math.min(2,n)); }
-    leap() { if(this.jump===0 && this.slide<=0){this.jumpVelocity=8.5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('jump');} }
-    duck() {if(this.jump<.1){this.slide=.8;this.jumpVelocity=0;} }
+    setLane(n) { const before=this.targetLane;this.targetLane=Math.max(0,Math.min(2,n));return this.targetLane!==before; }
+    leap() { if(this.jump===0 && this.slide<=0){this.jumpVelocity=8.5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('jump');return true;} return false; }
+    duck() {if(this.jump<.1){this.slide=.8;this.jumpVelocity=0;return true;} return false; }
     turbo() {
         if(this.state!=='playing' || this.turboTime>0 || this.turboCooldown>0 || this.pepperTime>0) return false;
         this.turboTime=3.25; this.turboCooldown=8;
@@ -70,7 +108,7 @@ class RunnerRules {
         return true;
     }
     spawnRow(at=75) {
-        const pick=values=>values[Math.floor(Math.random()*values.length)];
+        const pick=values=>values[Math.floor(this.random()*values.length)];
         const add=(lane,z,kind)=>{if(this.distance+z<this.stageStart+this.stageLength()-30)this.objects.push({lane,z,kind,checked:false});};
         this.sectionIndex++;
         if(this.easySectionsLeft>0) {
@@ -79,7 +117,7 @@ class RunnerRules {
             add(lane,at,pick(['van','barrier','arch','hole','cactus']));
             for(let i=0;i<5;i++) add(safe,at+6+i*3,'coin');
             if(this.distance+at-75>=this.pepperAt) {add(safe,at+24,'pepper');this.pepperAt=Infinity;}
-            this.spawnTimer=(52+Math.random()*20)/19;
+            this.spawnTimer=(52+this.random()*20)/19;
             return;
         }
         const pattern=pick(['slalom','jump','duck','mixed'].filter(p=>p!==this.lastChallenge));
@@ -94,17 +132,17 @@ class RunnerRules {
         let safe=pick([0,1,2]), z=at;
         for(let row=0;row<count;row++) {
             // Only adjacent lane changes; 48 m allows action recovery even during turbo.
-            if(row) {z+=48+Math.random()*16;safe=pick([safe-1,safe,safe+1].filter(n=>n>=0&&n<=2));}
+            if(row) {z+=48+this.random()*16;safe=pick([safe-1,safe,safe+1].filter(n=>n>=0&&n<=2));}
             for(let lane=0;lane<3;lane++) if(lane!==safe) add(lane,z,'van');
             const action=pattern==='jump'?'barrier':pattern==='duck'?'arch':sequence?(sequence[row]==='J'?'barrier':'arch'):null;
-            if(action) add(safe,z,action==='barrier'&&Math.random()<.35?'hole':action);
+            if(action) add(safe,z,action==='barrier'&&this.random()<.35?'hole':action);
             for(let i=0;i<3;i++) add(safe,z+9+i*3,'coin');
         }
-        this.spawnTimer=(z-at+65+Math.random()*25)/19;
+        this.spawnTimer=(z-at+65+this.random()*25)/19;
     }
 
     update(dt) {
-        this.time+=dt;
+        this.tick++;this.time+=dt;
         this.turboTime=Math.max(0,this.turboTime-dt);
         this.turboCooldown=Math.max(0,this.turboCooldown-dt);
         this.pepperTime=Math.max(0,this.pepperTime-dt);
@@ -141,16 +179,16 @@ class RunnerRules {
     onTouchMove(x,y) {
         if(this.state!=='playing' || !this.touch || this.touch.used)return;const dx=x-this.touch.x,dy=y-this.touch.y;
         if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
-        if(Math.abs(dx)>Math.abs(dy))this.setLane(this.targetLane+Math.sign(dx));else if(dy<0)this.leap();else this.duck();this.touch.used=true;
+        if(Math.abs(dx)>Math.abs(dy))this.act(dx<0?'L':'R');else this.act(dy<0?'J':'D');this.touch.used=true;
     }
-    onTouchEnd(x,y) {if(this.state==='playing'&&this.touch&&!this.touch.used){if(x<this.w*.38)this.setLane(this.targetLane-1);else if(x>this.w*.62)this.setLane(this.targetLane+1);else this.leap();}this.touch=null;}
+    onTouchEnd(x,y) {if(this.state==='playing'&&this.touch&&!this.touch.used){this.act(x<this.w*.38?'L':x>this.w*.62?'R':'J');}this.touch=null;}
     onKeyDown(key) {
         if(this.state!=='playing')return;
-        if(['ArrowLeft','a','A'].includes(key))this.setLane(this.targetLane-1);
-        if(['ArrowRight','d','D'].includes(key))this.setLane(this.targetLane+1);
-        if(['ArrowUp','w','W',' '].includes(key))this.leap();
-        if(['ArrowDown','s','S'].includes(key))this.duck();
-        if(['Shift','Turbo','t','T'].includes(key))this.turbo();
+        if(['ArrowLeft','a','A'].includes(key))this.act('L');
+        if(['ArrowRight','d','D'].includes(key))this.act('R');
+        if(['ArrowUp','w','W',' '].includes(key))this.act('J');
+        if(['ArrowDown','s','S'].includes(key))this.act('D');
+        if(['Shift','Turbo','t','T'].includes(key))this.act('T');
     }
     destroy() {this.state='ended';this.onGameOver=null;}
 }

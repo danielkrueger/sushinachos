@@ -45,26 +45,36 @@ Isso fecha a lacuna acima ao custo de depender de um provedor de WhatsApp Busine
 - Todas as comparações de assinatura usam `crypto.timingSafeEqual`. Nenhuma sessão, token ou
   cookie é aceito com tamanho fora do esperado antes da comparação (evita amplificação).
 
-## Pontuação enviada pelo navegador
+## Pontuação das partidas
 
-O navegador ainda calcula `score`, `duration` e `deliveries`. O servidor (`playProblem` em
-`lib/validation.js`) recusa o que não cabe no tempo que **ele** mediu desde a abertura da sessão:
+**Corrida: o servidor refaz a partida.** `POST /api/session` sorteia a semente da pista, e o navegador
+envia só a versão das regras, a quantidade de passos e as ações (faixa, pulo, abaixar, turbo, próxima
+etapa) com o passo de cada uma. `lib/runner-replay.js` repete a corrida com o mesmo
+`js/pizza-runner.js` e calcula pontos, entregas e duração; valores enviados pelo navegador são
+ignorados.
 
-- **Duração:** até 2 s acima do tempo da sessão (arredondamento e relógio). O navegador espera o
-  que faltar antes de enviar, então rede lenta não causa recusa. Os tetos usam o menor dos tempos.
-- **Corrida** (`lib/runner-limits.js`): uma corrida sem erros, com turbo sempre que recarrega e
-  todas as pimentas, mais 3% e 0,5 s. As moedas têm o teto da média da pista mais 6 desvios. Com
-  isso o teto fica de 10% a 21% acima da melhor corrida simulada e a 1ª entrega exige 55 s. Os
-  pontos também precisam combinar com as entregas.
-- **Pega e Ninja:** continuam com os tetos folgados por segundo (`SCORE_LIMITS`).
+- **Tempo:** a corrida não pode ter mais tempo simulado que o tempo desde a abertura da sessão (2 s de
+  folga). O jogo só começa com a semente em mãos; sem resposta em 4 s, começa sem poder ser registrado.
+- **Versão:** `RunnerRules.VERSION` diferente da do servidor responde `409` com `code: 'reload'`, na
+  abertura da sessão (antes de jogar) ou, em abas antigas, no envio.
+- **Limites:** envio de até 256 KB, 3 h de corrida, 30 ações por segundo mais 60, e 10 s de
+  processamento, em fatias de 8 ms para não parar o servidor. Uma corrida de 3 h leva cerca de 0,4 s.
+- **`POST /api/ranking`** não aceita mais a corrida, porque só recebe a palavra do navegador.
+
+**Pega e Ninja:** o navegador ainda calcula os pontos. O servidor recusa o que passa do teto por segundo
+(`SCORE_LIMITS`), pelo menor entre a duração informada e o tempo da sessão. O navegador espera o que
+faltar antes de enviar, então rede lenta não causa recusa.
+
+**Nos três jogos:**
+
 - **Partidas sobrepostas:** cada partida ocupa `duration` segundos do cadastro
   (`players.played_until`), com 5 s de folga que não se acumulam. Partidas que não cabem no tempo
   real respondem `409`. A trava é `FOR NO KEY UPDATE`: com `FOR UPDATE`, campanhas coletivas
   geram impasse no PostgreSQL (o PGlite dos testes não mostra isso).
 - **Campanhas por número de partidas:** só contam partidas com 15 s ou mais e algum ponto.
 
-Ainda é possível inventar uma partida plausível: esperar o tempo de verdade e enviar um resultado
-abaixo do teto. Só recalcular a partida no servidor fecha essa brecha.
+O que continua possível: inventar pontos abaixo do teto no Pega e no Ninja; e, na corrida, um programa
+que jogue de verdade (calcule boas ações para a semente e espere o tempo real passar).
 
 ## Senhas
 
@@ -85,7 +95,7 @@ abaixo do teto. Só recalcular a partida no servidor fecha essa brecha.
   presente, precisa bater com o `Host`) e, quando há corpo, `Content-Type: application/json`
   — um formulário HTML simples não consegue montar essa combinação, o que bloqueia CSRF
   clássico via `<form>`.
-- Corpo limitado a 4 KB nas rotas públicas e 32 KB nas rotas admin (`MAX_BODY`/`ADMIN_MAX_BODY`).
+- Corpo limitado a 4 KB nas rotas públicas (256 KB em `/api/plays`, pelas ações da corrida) e 32 KB nas rotas admin (`MAX_BODY`/`ADMIN_MAX_BODY`).
 - Toda query SQL é parametrizada (`$1, $2, …`); nenhuma interpolação de valor de usuário em
   texto SQL.
 - `lib/campaign-input.js` valida cada campo de campanha (tipo, faixa, enum) tanto na criação

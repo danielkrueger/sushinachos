@@ -10,6 +10,7 @@ const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 const { createPglitePool } = require('../lib/pglite-pool');
 const server = require('../server');
+const { RunnerRules, playRun } = require('./helpers/run.cjs');
 
 // The server reads Date.now(); tests let time pass without waiting for it.
 const realNow = Date.now;
@@ -56,7 +57,7 @@ async function campaign(pool, metric, target, game = null) {
   );
 }
 
-const RUN = { game: 'runner', score: 50, duration: 10, deliveries: 0 };
+const PLAY = { game: 'catcher', score: 50, duration: 10 };
 
 // ---- Session ----
 
@@ -64,12 +65,12 @@ test('two simultaneous submissions of one session record a single play', async (
   await withServer(async ({ pool, open, player, play, count }) => {
     await campaign(pool, 'score', 40);
     const token = await player('ANA', '47991110001');
-    const session = await open('runner', token);
+    const session = await open('catcher', token);
     playFor(10);
     // A real database takes a while to answer; that gap is where the second submission used to fit.
     const query = pool.query;
     pool.query = async (...args) => { await new Promise(resolve => setTimeout(resolve, 50)); return query(...args); };
-    const results = await Promise.all([play(session, RUN, token), play(session, RUN, token), play(session, RUN, token)]);
+    const results = await Promise.all([play(session, PLAY, token), play(session, PLAY, token), play(session, PLAY, token)]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 401, 401]);
     assert.equal(await count('plays'), 1);
     assert.equal(await count('coupons'), 1);
@@ -78,9 +79,9 @@ test('two simultaneous submissions of one session record a single play', async (
 
 test('two simultaneous ranking submissions of one session record a single play', async () => {
   await withServer(async ({ post, open, count }) => {
-    const session = await open('runner');
+    const session = await open('catcher');
     playFor(10);
-    const send = () => post('/api/ranking', { session, ...RUN, name: 'ANA' });
+    const send = () => post('/api/ranking', { session, ...PLAY, name: 'ANA' });
     const results = await Promise.all([send(), send(), send()]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 401, 401]);
     assert.equal(await count('plays'), 1);
@@ -91,27 +92,27 @@ test('a session only accepts the game and the player that opened it', async () =
   await withServer(async ({ post, open, player, play, count }) => {
     const ana = await player('ANA', '47991110001');
     const bia = await player('BIA', '47991110002');
-    const session = await open('runner', ana);
+    const session = await open('catcher', ana);
     playFor(20);
     assert.equal((await play(session, { game: 'ninja', score: 50, duration: 10 }, ana)).status, 400);
     assert.equal((await post('/api/ranking', { session, game: 'ninja', name: 'ANA', score: 50, duration: 10 })).status, 400);
-    assert.equal((await play(session, RUN, bia)).status, 403);
-    assert.equal((await play(session, RUN)).status, 403);
-    assert.equal((await play(session, RUN, 'forged.token')).status, 401);
-    assert.equal((await play(session, RUN, bia)).status, 403, 'a forged token does not free the session');
+    assert.equal((await play(session, PLAY, bia)).status, 403);
+    assert.equal((await play(session, PLAY)).status, 403);
+    assert.equal((await play(session, PLAY, 'forged.token')).status, 401);
+    assert.equal((await play(session, PLAY, bia)).status, 403, 'a forged token does not free the session');
     assert.equal(await count('plays'), 0);
     // The refusals above did not spend the owner's session.
-    assert.equal((await play(session, RUN, ana)).status, 201);
+    assert.equal((await play(session, PLAY, ana)).status, 201);
     assert.equal((await post('/api/session', { game: 'chess' })).status, 400);
   });
 });
 
 test('who registers only after playing keeps the play', async () => {
   await withServer(async ({ open, player, play }) => {
-    const session = await open('runner');
+    const session = await open('catcher');
     playFor(60);
     const token = await player('ANA', '47991110001');
-    const { status, body } = await play(session, RUN, token);
+    const { status, body } = await play(session, PLAY, token);
     assert.equal(status, 201);
     assert.equal(body.registered, true);
   });
@@ -121,14 +122,14 @@ test('a registration that no longer exists does not spend the play', async () =>
   await withServer(async ({ open, player, play, pool, count }) => {
     const old = await player('ANA', '47991110001');
     await pool.query("UPDATE players SET phone = NULL, deleted_at = now()", []);
-    const session = await open('runner', old);
+    const session = await open('catcher', old);
     playFor(10);
-    const refused = await play(session, RUN, old);
+    const refused = await play(session, PLAY, old);
     assert.equal(refused.status, 401);
     assert.equal(refused.body.code, 'player');
     assert.equal(await count('plays'), 0);
     const fresh = await player('ANA', '47991110001');
-    assert.equal((await play(session, RUN, fresh)).status, 201);
+    assert.equal((await play(session, PLAY, fresh)).status, 201);
   });
 });
 
@@ -138,11 +139,11 @@ test('one registration cannot fill the same minute with several plays', async ()
   await withServer(async ({ open, player, play, count }) => {
     const token = await player('ANA', '47991110001');
     // A guest session attached later must not be a way around it.
-    const sessions = [await open('runner', token), await open('catcher', token), await open('runner')];
+    const sessions = [await open('catcher', token), await open('ninja', token), await open('catcher')];
     playFor(60);
-    const minute = { ...RUN, duration: 60 };
+    const minute = { ...PLAY, duration: 60 };
     assert.equal((await play(sessions[0], minute, token)).status, 201);
-    assert.equal((await play(sessions[1], { game: 'catcher', score: 50, duration: 60 }, token)).status, 409);
+    assert.equal((await play(sessions[1], { game: 'ninja', score: 50, duration: 60 }, token)).status, 409);
     assert.equal((await play(sessions[2], minute, token)).status, 409);
     assert.equal(await count('plays'), 1);
   });
@@ -151,9 +152,9 @@ test('one registration cannot fill the same minute with several plays', async ()
 test('simultaneous submissions of overlapping plays keep only one', async () => {
   await withServer(async ({ open, player, play, count }) => {
     const token = await player('ANA', '47991110001');
-    const a = await open('runner', token), b = await open('runner', token);
+    const a = await open('catcher', token), b = await open('catcher', token);
     playFor(60);
-    const minute = { ...RUN, duration: 60 };
+    const minute = { ...PLAY, duration: 60 };
     const results = await Promise.all([play(a, minute, token), play(b, minute, token)]);
     assert.deepEqual(results.map(r => r.status).sort(), [201, 409]);
     assert.equal(await count('plays'), 1);
@@ -164,16 +165,16 @@ test('plays in a row, a paused one and other players are never taken for overlap
   await withServer(async ({ open, player, play }) => {
     const token = await player('ANA', '47991110001');
     const bia = await player('BIA', '47991110002');
-    const paused = await open('runner', token);
-    const other = await open('runner', bia);
+    const paused = await open('catcher', token);
+    const other = await open('catcher', bia);
     for (let i = 0; i < 3; i++) {
-      const session = await open('runner', token);
+      const session = await open('catcher', token);
       playFor(30);
-      assert.equal((await play(session, { ...RUN, duration: 30 }, token)).status, 201);
+      assert.equal((await play(session, { ...PLAY, duration: 30 }, token)).status, 201);
     }
     playFor(20);
-    assert.equal((await play(paused, { ...RUN, duration: 20 }, token)).status, 201, 'played in the time the others left free');
-    assert.equal((await play(other, { ...RUN, duration: 90 }, bia)).status, 201);
+    assert.equal((await play(paused, { ...PLAY, duration: 20 }, token)).status, 201, 'played in the time the others left free');
+    assert.equal((await play(other, { ...PLAY, duration: 90 }, bia)).status, 201);
   });
 });
 
@@ -182,11 +183,9 @@ test('plays in a row, a paused one and other players are never taken for overlap
 test('a session just opened is worth no points, no delivery and no coupon', async () => {
   await withServer(async ({ pool, post, open, player, play, count }) => {
     await campaign(pool, 'score', 200);
-    await campaign(pool, 'deliveries', 1, 'runner');
     await campaign(pool, 'plays', 1);
     const token = await player('ANA', '47991110001');
     const fakes = [
-      { game: 'runner', score: 300, duration: 0 }, { game: 'runner', score: 250, duration: 0, deliveries: 1 },
       { game: 'catcher', score: 900, duration: 14.9 }, { game: 'ninja', score: 600, duration: 14.9 }
     ];
     for (const fake of fakes) {
@@ -199,40 +198,149 @@ test('a session just opened is worth no points, no delivery and no coupon', asyn
   });
 });
 
-test('deliveries are limited by the time the session really lasted', async () => {
-  await withServer(async ({ open, player, play }) => {
-    const token = await player('ANA', '47991110001');
-    const session = await open('runner', token);
-    playFor(90);
-    const run = { game: 'runner', score: 900, duration: 90 };
-    assert.equal((await play(session, { ...run, deliveries: 2 }, token)).status, 400);
-    assert.equal((await play(session, { ...run, duration: 170, deliveries: 2 }, token)).status, 400);
-    assert.equal((await play(session, { ...run, deliveries: 1 }, token)).status, 201);
-  });
-});
-
 test('campaigns by number of plays ignore plays that are too short, and say so', async () => {
   await withServer(async ({ pool, open, player, play, count }) => {
     await campaign(pool, 'plays', 1);
     const token = await player('ANA', '47991110001');
-    const short = await open('runner', token);
+    const short = await open('catcher', token);
     playFor(8);
-    const refused = await play(short, { ...RUN, duration: 8 }, token);
+    const refused = await play(short, { ...PLAY, duration: 8 }, token);
     assert.equal(refused.status, 201, 'the play itself is still recorded');
     assert.equal(refused.body.campaigns[0].progress, 0);
     assert.equal(refused.body.campaigns[0].minSeconds, 15);
     assert.equal(await count('campaign_entries'), 0);
 
-    const pointless = await open('runner', token);
+    const pointless = await open('catcher', token);
     playFor(20);
-    await play(pointless, { ...RUN, score: 0, duration: 20 }, token);
+    await play(pointless, { ...PLAY, score: 0, duration: 20 }, token);
     assert.equal(await count('campaign_entries'), 0);
 
-    const real = await open('runner', token);
+    const real = await open('catcher', token);
     playFor(20);
-    const counted = await play(real, { ...RUN, duration: 20 }, token);
+    const counted = await play(real, { ...PLAY, duration: 20 }, token);
     assert.equal(counted.body.campaigns[0].progress, 1);
     assert.equal(counted.body.newCoupons.length, 1);
+  });
+});
+
+// ---- The delivery run, replayed by the server ----
+
+const openRun = (post, token, body = {}) => post('/api/session', { game: 'runner', rules: RunnerRules.VERSION, ...body }, token);
+
+test('a run is worth what the server replays, not what the browser says', async () => {
+  await withServer(async ({ pool, post, player, play }) => {
+    await campaign(pool, 'score', 1e6, 'runner');
+    await campaign(pool, 'deliveries', 1000, 'runner');
+    const token = await player('ANA', '47991110001');
+    const { session, seed } = (await openRun(post, token)).body;
+    const { run, play: sent } = playRun(seed, 200);
+    const seconds = run.tick * RunnerRules.STEP;
+    playFor(seconds + 1);
+    const lie = { score: 99999, duration: 1, deliveries: 50 };
+    const { status, body } = await play(session, { ...sent, ...lie }, token);
+    assert.equal(status, 201, JSON.stringify(body));
+    assert.deepEqual(body.play, { game: 'runner', score: run.score, duration: Math.round(seconds * 10) / 10, deliveries: run.deliveries });
+    assert.deepEqual(body.campaigns.map(c => c.progress).sort((a, b) => a - b), [run.deliveries, run.score].sort((a, b) => a - b));
+    const [row] = (await pool.query('SELECT score, deliveries, duration_seconds FROM plays', [])).rows;
+    assert.deepEqual([Number(row.score), Number(row.deliveries), Number(row.duration_seconds)],
+      [run.score, run.deliveries, Math.round(seconds * 10) / 10]);
+  });
+});
+
+test('points, deliveries and coupons cannot be made up for a run', async () => {
+  await withServer(async ({ pool, post, player, play, count }) => {
+    await campaign(pool, 'score', 200, 'runner');
+    await campaign(pool, 'deliveries', 1, 'runner');
+    const token = await player('ANA', '47991110001');
+    const { session } = (await openRun(post, token)).body;
+    playFor(300);
+    // Three minutes of a run that nobody steers: it ends at the first obstacle in the way.
+    const idle = { game: 'runner', rules: RunnerRules.VERSION, steps: 180 / RunnerRules.STEP, actions: '', score: 1500, duration: 180, deliveries: 2 };
+    const { status, body } = await play(session, idle, token);
+    assert.equal(status, 201);
+    assert.ok(body.play.score < 200 && body.play.duration < 60, JSON.stringify(body.play));
+    assert.equal(body.play.deliveries, 0);
+    assert.equal(await count('coupons'), 0);
+  });
+});
+
+test('a run cannot be longer than the time since the server drew its seed', async () => {
+  await withServer(async ({ post, play, count }) => {
+    const { session, seed } = (await openRun(post)).body;
+    const { run, play: sent } = playRun(seed, 15);
+    assert.equal((await play(session, sent)).status, 400);
+    playFor(run.tick * RunnerRules.STEP / 2);
+    assert.equal((await play(session, sent)).status, 400);
+    assert.equal(await count('plays'), 0);
+    playFor(run.tick * RunnerRules.STEP / 2);
+    assert.equal((await play(session, sent)).status, 201, 'the refusals did not spend the session');
+    assert.equal((await play(session, sent)).status, 401, 'but a recorded run does');
+  });
+});
+
+test('a run only counts on the track the server drew for its session', async () => {
+  await withServer(async ({ post, play }) => {
+    const first = (await openRun(post)).body, second = (await openRun(post)).body;
+    assert.ok(Number.isInteger(first.seed) && first.seed !== second.seed);
+    const { run, play: sent } = playRun(first.seed, 120);
+    playFor(125);
+    const { body } = await play(second.session, { ...sent, seed: first.seed });
+    assert.notEqual(body.play.score, run.score);
+    assert.equal((await post('/api/session', { game: 'ninja' })).body.seed, undefined);
+  });
+});
+
+test('two simultaneous submissions of one run record it once', async () => {
+  await withServer(async ({ post, play, count }) => {
+    const { session, seed } = (await openRun(post)).body;
+    const { play: sent } = playRun(seed, 60);
+    playFor(61);
+    const results = await Promise.all([play(session, sent), play(session, sent)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 401]);
+    assert.equal(await count('plays'), 1);
+  });
+});
+
+test('a tab with other rules is asked to reload, before the run when it can say so', async () => {
+  await withServer(async ({ post, play, count }) => {
+    const before = await openRun(post, null, { rules: RunnerRules.VERSION + 1 });
+    assert.equal(before.status, 409);
+    assert.equal(before.body.code, 'reload');
+    assert.match(before.body.error, /Recarregue a página/);
+    // Tabs older than this check: with a game, or without one, and always without the rules.
+    for (const opening of [{ game: 'runner' }, {}]) {
+      const { status, body } = await post('/api/session', opening);
+      assert.equal(status, 201);
+      playFor(70);
+      const old = await play(body.session, { game: 'runner', score: 600, duration: 70, deliveries: 1 });
+      assert.equal(old.status, 409);
+      assert.match(old.body.error, /Recarregue a página/);
+    }
+    const nameless = (await post('/api/session', {})).body.session;
+    assert.equal((await play(nameless, { game: 'runner', rules: RunnerRules.VERSION, steps: 10, actions: '' })).status, 400);
+    assert.equal(await count('plays'), 0);
+  });
+});
+
+test('the old ranking route no longer takes the word of the browser for a run', async () => {
+  await withServer(async ({ post, count }) => {
+    const { session } = (await openRun(post)).body;
+    playFor(70);
+    assert.equal((await post('/api/ranking', { session, game: 'runner', name: 'ANA', score: 600, duration: 70 })).status, 409);
+    assert.equal(await count('plays'), 0);
+  });
+});
+
+test('oversized and malformed runs are refused and do not stop the server', async () => {
+  await withServer(async ({ post, play }) => {
+    const { session, seed } = (await openRun(post)).body;
+    playFor(60);
+    const run = { game: 'runner', rules: RunnerRules.VERSION, steps: 1200, actions: '' };
+    assert.equal((await play(session, { ...run, actions: '0L'.repeat(200000) })).status, 413);
+    for (const change of [{ actions: '0L'.repeat(5000) }, { actions: '5Z' }, { steps: 1e12 }, { steps: null }]) {
+      assert.equal((await play(session, { ...run, ...change })).status, 400, JSON.stringify(change).slice(0, 40));
+    }
+    assert.equal((await play(session, playRun(seed, 30).play)).status, 201);
   });
 });
 

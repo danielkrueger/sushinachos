@@ -70,7 +70,7 @@ async function insertActiveCampaign(pool, overrides = {}) {
   const now = Date.now();
   const base = {
     title: 'Campanha de teste', bannerText: 'Banner', description: 'Descrição',
-    kind: 'challenge', game: 'runner', metric: 'score', aggregation: 'best', target: 100,
+    kind: 'challenge', game: 'catcher', metric: 'score', aggregation: 'best', target: 100,
     multiplier: 1, startsAt: new Date(now - 24 * 3600000).toISOString(), endsAt: new Date(now + 3600000).toISOString(),
     weekdays: null, dailyStart: null, dailyEnd: null, prizeTitle: 'Prêmio', prizeDescription: 'Descrição do prêmio',
     stock: null, perPlayerLimit: 1, couponValidDays: 7, challengerName: null, challengerScore: null, status: 'active',
@@ -89,13 +89,13 @@ async function insertActiveCampaign(pool, overrides = {}) {
   return result.rows[0];
 }
 
-async function submitPlay(base, { token, session, game = 'runner', score = 50, duration = 10, deliveries } = {}) {
+async function submitPlay(base, { token, session, game = 'catcher', score = 50, duration = 10 } = {}) {
   playFor(duration);
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['X-Player-Token'] = token;
   const res = await fetch(`${base}/api/plays`, {
     method: 'POST', headers,
-    body: JSON.stringify({ session, game, score, duration, ...(deliveries !== undefined ? { deliveries } : {}) })
+    body: JSON.stringify({ session, game, score, duration })
   });
   return { res, body: await res.json() };
 }

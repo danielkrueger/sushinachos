@@ -60,8 +60,6 @@ test('scoreCap grows with duration but never exceeds the absolute ceiling', () =
   assert.equal(scoreCap('catcher', 0), 400);
   assert.ok(scoreCap('catcher', 60) > 400);
   assert.equal(scoreCap('catcher', 1e9), 200000);
-  assert.ok(scoreCap('runner', 0) < 20);
-  assert.ok(scoreCap('runner', 60) > 600);
   assert.equal(scoreCap('unknown', 60), 0);
 });
 
@@ -157,7 +155,7 @@ test('ranking submission requires a signed session, JSON body and same origin', 
     const { session } = await sessionResponse.json();
     assert.equal(typeof session, 'string');
 
-    const entry = { game: 'runner', name: 'TESTE', score: 50, duration: 10 };
+    const entry = { game: 'catcher', name: 'TESTE', score: 50, duration: 10 };
     const noContentType = await fetch(`${base}/api/ranking`, { method: 'POST', body: JSON.stringify(entry) });
     assert.equal(noContentType.status, 415);
 
@@ -205,14 +203,14 @@ test('a submitted score cannot exceed what the elapsed session time makes plausi
     // Claiming a long duration the session has not actually lived through must be rejected.
     const fakeDuration = await fetch(`${base}/api/ranking`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game: 'runner', name: 'X', score: 90000, duration: 3600, session })
+      body: JSON.stringify({ game: 'catcher', name: 'X', score: 90000, duration: 3600, session })
     });
     assert.equal(fakeDuration.status, 400);
-    // 1,000,000 points after 1 second of runner is far above any plausible cap.
+    // 1,000,000 points after 1 second of catcher is far above any plausible cap.
     playFor(1);
     const fakeScore = await fetch(`${base}/api/ranking`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game: 'runner', name: 'X', score: 1000000, duration: 1, session })
+      body: JSON.stringify({ game: 'catcher', name: 'X', score: 1000000, duration: 1, session })
     });
     assert.equal(fakeScore.status, 400);
   } finally {

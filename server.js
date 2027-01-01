@@ -12,10 +12,12 @@ const playersLib = require('./lib/players');
 const adminAuth = require('./lib/admin-auth');
 const couponsLib = require('./lib/coupons');
 const campaignInput = require('./lib/campaign-input');
+const runnerReplay = require('./lib/runner-replay');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
 const MAX_BODY = 4096;
+const MAX_PLAY_BODY = 256 * 1024; // the moves of a three hour run take about 50 KB
 const ADMIN_MAX_BODY = 32 * 1024;
 const CONSENT_VERSION = '2026-09-v1';
 
@@ -235,13 +237,20 @@ function signSession(payload) {
 
 // The session belongs to one game and, when the browser sends a registration, to that player.
 // Without a player (guest) it can still be used by who registers right after the play.
-// The `now` argument is the arrival of the request: the play is already running in the browser.
+// The `now` argument is the arrival of the request: the play may already be running in the browser.
+// A run only starts once the browser has the seed, which decides its whole track.
 function createSession(ip, game, playerId, now) {
   pruneSessions(now);
   const id = crypto.randomBytes(16).toString('hex');
   const expiresAt = now + SESSION_TTL_MS;
-  SESSIONS.set(id, { ip, game, playerId, startedAt: now, expiresAt, state: 'open' });
-  return signSession({ id, iat: now, exp: expiresAt });
+  const seed = game === 'runner' ? crypto.randomInt(2 ** 32) : undefined;
+  SESSIONS.set(id, { ip, game, playerId, seed, startedAt: now, expiresAt, state: 'open' });
+  return { session: signSession({ id, iat: now, exp: expiresAt }), seed };
+}
+
+// The browser runs other rules than the server: what it sends cannot be replayed.
+function askReload(res) {
+  return json(res, 409, { error: 'O jogo foi atualizado. Recarregue a página para suas corridas valerem.', code: 'reload' });
 }
 
 function openSession(token, ip) {
@@ -723,14 +732,19 @@ async function handlePlays(req, res) {
   const ip = clientIp(req);
   if (rateLimited(PLAYS_RATE, ip, 6)) return json(res, 429, { error: 'muitas tentativas' });
 
-  const body = await readBody(req, MAX_BODY);
-  const input = validation.validatePlayInput(body);
+  const body = await readBody(req, MAX_PLAY_BODY);
+  const isRun = body.game === 'runner';
+  if (isRun && body.rules !== runnerReplay.VERSION) return askReload(res);
+  // For a run, whatever score, duration and deliveries the browser sends are ignored.
+  const run = isRun ? runnerReplay.parseRun(body) : null;
+  const input = isRun ? run && { game: 'runner', duration: run.steps * runnerReplay.STEP } : validation.validatePlayInput(body);
   if (!input) return json(res, 400, { error: 'partida inválida' });
 
   const session = openSession(body.session, ip);
   if (!session) return json(res, 401, { error: 'sessão inválida ou expirada' });
 
-  if (session.game && session.game !== input.game) return json(res, 400, { error: 'a sessão é de outro jogo' });
+  // A session without a game comes from an old tab, which has no seed for a run either.
+  if (session.game ? session.game !== input.game : isRun) return json(res, 400, { error: 'a sessão é de outro jogo' });
 
   const now = Date.now();
   const problem = validation.playProblem(input, (now - session.startedAt) / 1000);
@@ -755,8 +769,14 @@ async function handlePlays(req, res) {
       session.state = 'open';
       return json(res, 403, { error: 'a partida é de outro cadastro' });
     }
+    if (isRun) {
+      const result = await runnerReplay.replay(session.seed, run);
+      input.score = result.score;
+      input.deliveries = result.deliveries;
+      input.duration = Math.round(result.steps * runnerReplay.STEP * 10) / 10;
+    }
     outcome = await registerPlay({
-      player, game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries,
+      player, game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries ?? null,
       startedAt: session.startedAt, now
     });
   } catch (e) {
@@ -775,7 +795,7 @@ async function handlePlays(req, res) {
   }
 
   return json(res, 201, {
-    play: { game: input.game, score: input.score, duration: input.duration },
+    play: { game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries },
     registered: Boolean(player),
     campaigns: outcome.campaigns,
     newCoupons: outcome.newCoupons,
@@ -1257,7 +1277,10 @@ async function handleApi(req, res, pathname, query) {
     // Tabs opened before this version do not send the game.
     const game = body.game === undefined ? null : body.game;
     if (game !== null && !GAMES.has(game)) return json(res, 400, { error: 'jogo inválido' });
-    return json(res, 201, { session: createSession(ip, game, tokenPlayerId(req), now) });
+    // Before the run, so that nobody plays one that cannot be recorded. Tabs that do not say their
+    // rules are older than this check and get the same answer when they submit.
+    if (game === 'runner' && body.rules !== undefined && body.rules !== runnerReplay.VERSION) return askReload(res);
+    return json(res, 201, createSession(ip, game, tokenPlayerId(req), now));
   }
 
   if (pathname === '/api/ranking') {
@@ -1281,6 +1304,8 @@ async function handleApi(req, res, pathname, query) {
     const body = await readBody(req);
     const entry = validateEntry(body);
     if (!entry) return json(res, 400, { error: 'pontuação inválida' });
+    // This old route only has the score the browser says; runs are replayed by /api/plays.
+    if (entry.game === 'runner') return askReload(res);
     const session = openSession(body.session, ip);
     if (!session) return json(res, 401, { error: 'sessão inválida ou expirada' });
     if (rateLimited(RATE, ip, 5)) return json(res, 429, { error: 'muitas tentativas' });

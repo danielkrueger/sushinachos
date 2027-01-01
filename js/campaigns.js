@@ -91,10 +91,10 @@ window.ChefJohnCampaigns = (() => {
         }
     }
 
-    async function submitPlay(session, game, score, duration, deliveries) {
+    // play: { game, score, duration }, ou, na corrida, { game, rules, steps, actions }: o servidor refaz a corrida e calcula os pontos.
+    async function submitPlay(session, play) {
         const token = getToken();
-        const body = { session, game, score, duration };
-        if (game === 'runner' && typeof deliveries === 'number') body.deliveries = deliveries;
+        const body = { session, ...play };
         try {
             const headers = { 'Content-Type': 'application/json' };
             if (token) headers['X-Player-Token'] = token;
