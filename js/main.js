@@ -26,6 +26,8 @@ const ChefJohnGames = (() => {
 
     // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas; null = corrida 2D
+    let hasMusic = false;          // a partida atual (corrida 3D) tem música
+    let musicMoment = '', musicPace = 'normal';
     let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
     let runnerTicket = 0;          // descarta a espera de um cenário quando o jogador já saiu ou trocou de modo
 
@@ -279,6 +281,14 @@ const ChefJohnGames = (() => {
         document.getElementById('pause-btn').addEventListener('click', () => {
             if (currentGame) pauseGame();
         });
+        const soundBtn = document.getElementById('sound-btn');
+        const showSound = () => {
+            const muted = window.ChefJohnAudio.isMuted();
+            soundBtn.textContent = muted ? '🔇' : '🔊';
+            soundBtn.setAttribute('aria-pressed', String(!muted));
+        };
+        soundBtn.addEventListener('click', () => { window.ChefJohnAudio.setMuted(!window.ChefJohnAudio.isMuted()); showSound(); });
+        showSound();
     }
 
     function setupOverlayListeners() {
@@ -515,6 +525,10 @@ const ChefJohnGames = (() => {
         const Game = { catcher: PizzaCatcherGame, runner: PizzaRunnerGame, ninja: PizzaNinjaGame }[currentGameType];
         currentGame = in3d ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
         currentGame.start();
+        hasMusic = Boolean(in3d);
+        musicMoment = '';
+        musicPace = 'normal';
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(hasMusic);
         finished = false;
         isPaused = tutorial;
         document.getElementById('game-score').textContent = '0';
@@ -540,6 +554,7 @@ const ChefJohnGames = (() => {
         playElapsed += dt;
 
         currentGame.update(dt);
+        if (hasMusic) followMusic();
         const delivering=currentGame.state==='delivery';
         document.getElementById('delivery-overlay').classList.toggle('hidden',!delivering);
         if(delivering&&currentGame.deliveryInfo){
@@ -562,6 +577,31 @@ const ChefJohnGames = (() => {
         if (!finished && !isPaused) animationFrameId = requestAnimationFrame(gameLoop);
     }
 
+    // A música acompanha o estado da corrida; as regras não sabem que ela existe.
+    function followMusic() {
+        const audio = window.ChefJohnAudio, run = currentGame;
+        if (!audio || !run) return;
+        const moment = run.state + run.stage;
+        if (moment !== musicMoment) {
+            musicMoment = moment;
+            musicPace = 'normal';
+            if (run.state === 'playing') audio.startMusic();
+            else if (run.state === 'arriving') {
+                audio.normalMusic();
+                // Freada uniforme até parar: o tempo que falta é o dobro da distância pela velocidade.
+                audio.stopMusic(2 * (run.stopAt() - run.distance) / run.speed);
+            } else if (run.state === 'gameover') audio.stopMusic(0.3);
+        }
+        if (run.state !== 'playing') return;
+        // O sopro da volta começa um pouco antes, para o tom cair no instante em que o turbo acaba.
+        const pace = run.turboTime > 0.14 ? 'turbo' : run.turboTime > 0 ? 'voltando' : 'normal';
+        if (pace === musicPace) return;
+        musicPace = pace;
+        if (pace === 'turbo') audio.turboMusic();
+        else if (pace === 'voltando') audio.endTurboMusic(run.turboTime);
+        else audio.normalMusic();
+    }
+
     function updateRunnerTurboUI() {
         const btn = document.getElementById('runner-turbo');
         if (!btn) return;
@@ -579,6 +619,7 @@ const ChefJohnGames = (() => {
         if (finished || tutorial || !currentGame) return;
         if (currentGame.onTouchEnd) currentGame.onTouchEnd(0, 0);
         isPaused = true;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.pause();
         cancelAnimationFrame(animationFrameId);
         track('pause', { game: currentGameType });
         document.getElementById('pause-overlay').classList.remove('hidden');
@@ -589,6 +630,7 @@ const ChefJohnGames = (() => {
         cancelAnimationFrame(animationFrameId);
         document.getElementById('pause-overlay').classList.add('hidden');
         isPaused = false;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.unlock();
         lastTime = performance.now();
         animationFrameId = requestAnimationFrame(gameLoop);
     }
@@ -737,6 +779,8 @@ const ChefJohnGames = (() => {
         if (currentGame && currentGame.destroy) currentGame.destroy();
         currentGame = null;
         currentGameType = null;
+        hasMusic = false;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(false);
         tutorial = false;
         finished = false;
         isPaused = false;

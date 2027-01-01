@@ -1,18 +1,41 @@
-// Tiny generated sound effects, keeping the games self-contained and fast to load.
+// Tiny generated sound effects, keeping the games self-contained and fast to load,
+// plus the recorded music of the 3D run (assets/audio).
 window.ChefJohnAudio = (() => {
+    const MUSIC_VOLUME = 0.35;
+    const TURBO_SEMITONES = 2;                        // tom da música no turbo: salta seco, sem deslizar, para não soar desafinado
+    const WHOOSH_PEAK = 0.14;                         // a troca de tom acontece no auge do sopro
+    const EFFECTS_VOLUME = 0.16, EFFECTS_OVER_MUSIC = 0.32; // com música tocando, os bipes sobem para continuar audíveis
+    const LOOP_START = 2.887833, LOOP_END = 92.887833; // antes: abertura, tocada uma vez; depois: folga, nunca tocada
+    const TRACKS = { race: 'assets/audio/corrida.m4a', arrival: 'assets/audio/chegada.m4a' };
+    const MUTE_KEY = 'sushinachosMuted';
+
     let audioContext = null;
-    let master = null;
+    let output = null;      // saída geral: é aqui que o botão de som desliga tudo
+    let master = null;      // efeitos
+    let musicBus = null;    // música, sem passar pelo volume dos efeitos
+    let held = false;       // jogo pausado: nada religa o áudio até a retomada
+    let muted = false;
+    try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (_) { /* sem armazenamento, começa ligado */ }
 
     function ensureContext() {
         if (!audioContext) {
+            // Antes do primeiro toque o navegador bloqueia o som.
+            if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             if (!AudioContext) return null;
             audioContext = new AudioContext();
+            output = audioContext.createGain();
+            output.gain.value = muted ? 0 : 1;
+            output.connect(audioContext.destination);
             master = audioContext.createGain();
-            master.gain.value = 0.16;
-            master.connect(audioContext.destination);
+            master.gain.value = withMusic ? EFFECTS_OVER_MUSIC : EFFECTS_VOLUME;
+            master.connect(output);
+            musicBus = audioContext.createGain();
+            musicBus.gain.value = MUSIC_VOLUME;
+            musicBus.connect(output);
         }
-        if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+        // No iPhone uma ligação deixa o estado em 'interrupted', não em 'suspended'.
+        if (!held && audioContext.state !== 'running') audioContext.resume().catch(() => {});
         return audioContext;
     }
 
@@ -33,6 +56,27 @@ window.ChefJohnAudio = (() => {
         oscillator.stop(start + duration + 0.02);
     }
 
+    // Sopro de ar: ruído passando por um filtro que sobe e desce.
+    function whoosh(volume = 0.9) {
+        const ctx = ensureContext();
+        if (!ctx) return;
+        const now = ctx.currentTime, length = 0.55;
+        const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate), data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+        source.buffer = noise;
+        filter.type = 'bandpass';
+        filter.Q.value = 1.2;
+        filter.frequency.setValueAtTime(350, now);
+        filter.frequency.exponentialRampToValueAtTime(2600, now + 0.2);
+        filter.frequency.exponentialRampToValueAtTime(600, now + length);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + WHOOSH_PEAK);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + length);
+        source.connect(filter).connect(gain).connect(master);
+        source.start(now);
+    }
+
     function vibrate(pattern) {
         try {
             if (navigator.vibrate) navigator.vibrate(pattern);
@@ -51,6 +95,10 @@ window.ChefJohnAudio = (() => {
             } else if (name === 'turbo') {
                 tone(180, .3, 'sawtooth', .22, 0, 720);
                 tone(360, .24, 'square', .1, .05, 980);
+                whoosh();
+            } else if (name === 'arrival') {
+                // Sem a música da chegada (outro jogo, arquivo que não veio), fica o bipe de sempre.
+                if (!playArrival()) play('coin');
             } else if (name === 'damage') {
                 tone(150, .16, 'sawtooth', .26, 0, 75);
                 vibrate([28, 18, 36]);
@@ -62,5 +110,122 @@ window.ChefJohnAudio = (() => {
         } catch (_) { /* audio is optional */ }
     }
 
-    return { play, unlock: ensureContext };
+    // ---- Música da corrida ----
+    const buffers = {}, loading = new Set();
+    let withMusic = false;  // a partida atual tem música
+    let wanted = false;     // a trilha deveria estar tocando agora
+    let race = null, arrival = null;
+
+    // Baixa e decodifica em segundo plano. Se falhar, o jogo segue só com os efeitos e tenta de novo na próxima corrida.
+    async function load(name) {
+        if (buffers[name] || loading.has(name)) return;
+        loading.add(name);
+        try {
+            const response = await fetch(TRACKS[name]);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const bytes = await response.arrayBuffer();
+            // Contexto só para decodificar: não depende do primeiro toque do jogador.
+            const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            buffers[name] = await new Offline(1, 1, 48000).decodeAudioData(bytes);
+            if (name === 'race' && wanted && !race) startMusic();
+        } catch (error) {
+            console.warn('Música indisponível:', TRACKS[name], error);
+        }
+        loading.delete(name);
+    }
+
+    function voice(buffer) {
+        const source = audioContext.createBufferSource(), gain = audioContext.createGain();
+        source.buffer = buffer;
+        source.connect(gain).connect(musicBus);
+        return { source, gain };
+    }
+
+    function glide(param, value, seconds) {
+        const now = audioContext.currentTime, from = param.value;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(from, now);
+        param.linearRampToValueAtTime(value, now + seconds);
+    }
+
+    function fadeOut(playing, seconds) {
+        glide(playing.gain.gain, 0, seconds);
+        playing.source.stop(audioContext.currentTime + seconds + 0.05);
+    }
+
+    function cut(playing) {
+        if (!playing) return;
+        playing.gain.disconnect();
+        playing.source.stop();
+    }
+
+    // Começa do zero: início da corrida e de cada etapa.
+    function startMusic() {
+        wanted = true;
+        if (!withMusic || !buffers.race || !ensureContext()) return;
+        cut(race);
+        if (arrival) { fadeOut(arrival, 0.6); arrival = null; }
+        race = voice(buffers.race);
+        race.source.loop = true;
+        race.source.loopStart = LOOP_START;
+        race.source.loopEnd = LOOP_END;
+        race.source.start(0, 0);
+    }
+
+    function stopMusic(seconds) {
+        wanted = false;
+        if (race) fadeOut(race, seconds);
+        race = null;
+    }
+
+    function musicPitch(semitones, delay) {
+        if (!race) return;
+        const now = audioContext.currentTime, rate = race.source.playbackRate;
+        rate.cancelScheduledValues(now);
+        rate.setValueAtTime(2 ** (semitones / 12), now + delay);
+    }
+
+    function playArrival() {
+        if (!withMusic || !buffers.arrival || !ensureContext()) return false;
+        cut(arrival);
+        arrival = voice(buffers.arrival);
+        arrival.source.start();
+        return true;
+    }
+
+    // Prepara (ou encerra) uma partida com música; qualquer som da partida anterior para aqui.
+    function prepareMusic(active) {
+        cut(race);
+        cut(arrival);
+        race = arrival = null;
+        wanted = false;
+        withMusic = active;
+        if (master) master.gain.value = active ? EFFECTS_OVER_MUSIC : EFFECTS_VOLUME;
+        if (active) Object.keys(TRACKS).forEach(load);
+    }
+
+    // Pausa pelo relógio do contexto: música, turbo e chegada voltam exatamente do mesmo ponto.
+    function pause() {
+        held = true;
+        if (audioContext) audioContext.suspend().catch(() => {});
+    }
+
+    function unlock() {
+        held = false;
+        return ensureContext();
+    }
+
+    function setMuted(value) {
+        muted = value;
+        if (output) output.gain.value = muted ? 0 : 1;
+        try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch (_) { /* vale só nesta visita */ }
+    }
+
+    return {
+        play, unlock, pause, setMuted, isMuted: () => muted,
+        prepareMusic, startMusic, stopMusic,
+        turboMusic: () => musicPitch(TURBO_SEMITONES, WHOOSH_PEAK),
+        endTurboMusic: delay => { whoosh(0.4); musicPitch(0, delay); },
+        normalMusic: () => musicPitch(0, 0)
+    };
 })();

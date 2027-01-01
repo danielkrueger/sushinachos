@@ -48,7 +48,7 @@ class RunnerRules {
             this.distance=this.stopAt();this.speed=0;this.jump=0;this.jumpVelocity=0;this.message=this.destinationKind()==='family'?'Pedido entregue!':'Combo novo na mão!';this.messageTime=1.6;
             // Only the family stop counts as a real delivery; the return trip to the pizzeria does not.
             if(this.destinationKind()==='family')this.deliveries++;
-            if(typeof ChefJohnAudio!=='undefined')ChefJohnAudio.play('coin');
+            if(typeof ChefJohnAudio!=='undefined')ChefJohnAudio.play('arrival');
         }
         this.arrivalTime+=dt;
         if(this.arrivalTime>=1.4)this.state='delivery';

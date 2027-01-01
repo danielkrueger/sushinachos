@@ -16,6 +16,7 @@ Abra http://127.0.0.1:8765. O servidor deve continuar aberto durante os testes.
 - **Pega Sushinachos**: arraste ou use esquerda/direita. Capture sushis, nachos crocantes e ingredientes; evite itens queimados e pratos vazios. Três vidas.
 - **Ninja Sushinachos**: arraste com o mouse pressionado ou com o dedo para fatiar sushis e nachos voadores. Combos até 4×. Prato ou copo encerra a partida; comida boa perdida custa uma vida.
 - Escape pausa/retoma. Trocar de aba pausa automaticamente.
+- O botão de alto-falante liga/desliga música e efeitos; a escolha fica salva no navegador.
 
 ## Verificar
 
