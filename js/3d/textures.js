@@ -1,0 +1,272 @@
+// Texturas procedurais: tudo é pintado em canvas na abertura, sem baixar imagens.
+import * as THREE from 'three';
+
+export function random(seed) {
+    return () => {
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// Ruído fractal que repete sem emenda; devolve uma função (u, v) => 0..1.
+export function tileNoise(seed, cells = 4, octaves = 4) {
+    const layers = [];
+    const rand = random(seed);
+    for (let o = 0; o < octaves; o++) {
+        const n = cells << o;
+        layers.push({ n, grid: Float32Array.from({ length: n * n }, rand) });
+    }
+    return (u, v) => {
+        let sum = 0, amp = 0.5, total = 0;
+        for (const { n, grid } of layers) {
+            const x = (u - Math.floor(u)) * n, y = (v - Math.floor(v)) * n;
+            const x0 = Math.floor(x) % n, y0 = Math.floor(y) % n, x1 = (x0 + 1) % n, y1 = (y0 + 1) % n;
+            let fx = x - Math.floor(x), fy = y - Math.floor(y);
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            const a = grid[y0 * n + x0] + (grid[y0 * n + x1] - grid[y0 * n + x0]) * fx;
+            const b = grid[y1 * n + x0] + (grid[y1 * n + x1] - grid[y1 * n + x0]) * fx;
+            sum += (a + (b - a) * fy) * amp; total += amp; amp *= 0.5;
+        }
+        return sum / total;
+    };
+}
+
+function finish(canvas, { srgb = true, repeat = true } = {}) {
+    const t = new THREE.CanvasTexture(canvas);
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    return t;
+}
+
+export function draw(w, h, paint, options) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    paint(canvas.getContext('2d'), w, h);
+    return finish(canvas, options);
+}
+
+// paint(u, v) => [r, g, b] em 0..255
+export function pixels(size, paint, options) {
+    return draw(size, size, ctx => {
+        const image = ctx.createImageData(size, size);
+        for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i += 4) {
+            const c = paint(x / size, y / size);
+            image.data[i] = c[0]; image.data[i + 1] = c[1]; image.data[i + 2] = c[2]; image.data[i + 3] = 255;
+        }
+        ctx.putImageData(image, 0, 0);
+    }, options);
+}
+
+const mix = (a, b, t) => a + (b - a) * t;
+const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Massa do nacho: marcas triangulares em baixo-relevo, poros e manchas de forno. Devolve { map, normal }.
+// u dá a volta no corpo (0,5 = frente) e v sobe da base ao topo.
+export function nacho() {
+    const W = 1024, H = 512, big = tileNoise(11, 5, 4), fine = tileNoise(12, 40, 3), rand = random(13), height = new Float32Array(W * H), stain = new Float32Array(W * H);
+    const pits = [];
+    const face = (center, s, t, r) => pits.push({ u: center + s * 0.15, v: t, r, n: 3, turn: rand() * 6.3 });
+    for (const [s, t, r] of [[-0.68, 0.47, 0.05], [0.62, 0.46, 0.036], [0.3, 0.44, 0.022], [-0.77, 0.18, 0.045], [-0.62, 0.11, 0.028], [0.7, 0.15, 0.052], [0.05, 0.95, 0.03], [0.82, 0.62, 0.026]]) face(0.5, s, t, r);
+    for (const [s, t, r] of [[-0.45, 0.7, 0.05], [-0.5, 0.5, 0.05], [0.55, 0.14, 0.058], [-0.65, 0.16, 0.036], [0.6, 0.74, 0.028], [0.1, 0.62, 0.02]]) face(1, s, t, r);
+    for (const c of [0.25, 0.75]) for (const [s, t, r] of [[-0.2, 0.74, 0.04], [0.15, 0.48, 0.042], [-0.25, 0.3, 0.03], [0.2, 0.1, 0.035], [0.05, 0.9, 0.026]]) face(c, s, t, r);
+    for (let i = 0; i < 90; i++) pits.push({ u: rand(), v: rand(), r: 0.005 + rand() * 0.009, n: 0, turn: 0 });
+    for (const { u, v, r, n, turn } of pits) {
+        // Uma volta mede cerca de 2,2 m e a altura 0,95 m; r está em metros.
+        const px = W / 2.2, py = H / 0.95, R = Math.ceil(r * 1.8 * Math.max(px, py));
+        const cx = Math.round(u * W), cy = Math.round((1 - v) * H);
+        for (let y = Math.max(0, cy - R); y <= Math.min(H - 1, cy + R); y++) for (let x = cx - R; x <= cx + R; x++) {
+            const dx = (x - cx) / px, dy = (y - cy) / py, a = Math.atan2(dy, dx) + turn, d = Math.hypot(dx, dy);
+            const limit = n ? r * 0.62 / Math.cos(((a % (Math.PI * 2 / n)) + Math.PI * 2 / n) % (Math.PI * 2 / n) - Math.PI / n) : r;
+            const k = d / Math.min(limit, r * 1.05), i = y * W + ((x % W) + W) % W;
+            const hole = 1 - smooth(0.35, 1.0, k);
+            height[i] = Math.min(height[i], -hole * (n ? 1 : 0.55)); stain[i] = Math.max(stain[i], (1 - smooth(0.9, 1.25, k)) * (n ? 0.75 : 0.45));
+        }
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const u = x / W, v = y / H; height[y * W + x] += (big(u * 2, v) - 0.5) * 0.7 + (fine(u * 2, v) - 0.5) * 0.16; }
+    const paint = fill => draw(W, H, c => {
+        const image = c.createImageData(W, H);
+        for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { const k = fill(x, y); image.data[i] = k[0]; image.data[i + 1] = k[1]; image.data[i + 2] = k[2]; image.data[i + 3] = 255; }
+        c.putImageData(image, 0, 0);
+    }, { srgb: fill === color });
+    const color = (x, y) => {
+        const u = x / W, v = y / H;
+        let c = mix3([236, 148, 18], [250, 172, 34], smooth(0.3, 0.7, big(u * 2, v)));
+        c = mix3(c, [220, 122, 20], smooth(0.58, 0.8, fine(u * 2, v)) * 0.3);
+        return mix3(c, [200, 100, 18], stain[y * W + x] * 0.72);
+    };
+    const normal = (x, y) => {
+        const at = (i, j) => height[Math.max(0, Math.min(H - 1, j)) * W + (i + W) % W];
+        const dx = (at(x + 1, y) - at(x - 1, y)) * 1.5, dy = (at(x, y + 1) - at(x, y - 1)) * 1.5, n = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+        return [(-dx * n * 0.5 + 0.5) * 255, (dy * n * 0.5 + 0.5) * 255, (n * 0.5 + 0.5) * 255];
+    };
+    return { map: paint(color), normal: paint(normal) };
+}
+
+export function asphalt() {
+    const wide = tileNoise(21, 3, 4), grit = tileNoise(22, 128, 2), rand = random(23);
+    const map = pixels(512, (u, v) => {
+        const g = 66 + wide(u, v) * 40 + (grit(u, v) - 0.5) * 30;
+        return [g, g * 0.99, g * 1.05];
+    });
+    const ctx = map.image.getContext('2d');
+    ctx.strokeStyle = '#33303a88'; ctx.lineWidth = 1.6;
+    for (let i = 0; i < 5; i++) {
+        let x = 60 + rand() * 390, y = 60 + rand() * 390;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let k = 0; k < 7; k++) { x += (rand() - 0.5) * 46; y += rand() * 20; ctx.lineTo(x, y); }
+        ctx.stroke();
+    }
+    return { map, bump: pixels(512, (u, v) => { const g = grit(u, v) * 255; return [g, g, g]; }, { srgb: false }) };
+}
+
+// Calçadão em ondas de pedra portuguesa, nas cores da casa.
+export function promenade() {
+    const grit = tileNoise(31, 32, 2), rand = random(32);
+    const shade = Array.from({ length: 40 * 40 }, () => 0.86 + rand() * 0.2);
+    const stone = (u, v) => {
+        const x = u * 40, y = v * 40, fx = x % 1, fy = y % 1;
+        return { joint: Math.min(fx, 1 - fx, fy, 1 - fy) < 0.09, tone: shade[Math.floor(y) * 40 + Math.floor(x)] };
+    };
+    const wave = (u, v) => {
+        const x = (Math.floor(u * 40) + 0.5) / 40, y = (Math.floor(v * 40) + 0.5) / 40;
+        return Math.sin((y * 2 + Math.sin(x * Math.PI * 2) * 0.22) * Math.PI * 2) > 0.1;
+    };
+    return {
+        map: pixels(512, (u, v) => {
+            const s = stone(u, v), c = wave(u, v) ? [196, 92, 62] : [244, 222, 184];
+            const k = (s.joint ? 0.74 : s.tone) * (0.92 + grit(u, v) * 0.14);
+            return [c[0] * k, c[1] * k, c[2] * k];
+        }),
+        bump: pixels(512, (u, v) => { const h = stone(u, v).joint ? 60 : 190; return [h, h, h]; }, { srgb: false })
+    };
+}
+
+// Tábuas atravessadas; u segue a tábua, v atravessa 8 delas.
+export function planks() {
+    const grain = tileNoise(41, 4, 4), rand = random(42);
+    const tone = Array.from({ length: 8 }, () => 0.8 + rand() * 0.32);
+    const wood = (u, v) => {
+        const row = Math.floor(v * 8), f = v * 8 - row;
+        return { row, gap: f < 0.06 || f > 0.95, g: grain(u * 0.5 + row * 0.37, v * 6) };
+    };
+    return {
+        map: pixels(512, (u, v) => {
+            const w = wood(u, v);
+            if (w.gap) return [58, 34, 24];
+            const k = tone[w.row] * (0.72 + w.g * 0.52);
+            return [190 * k, 124 * k, 74 * k];
+        }),
+        bump: pixels(512, (u, v) => { const w = wood(u, v), h = w.gap ? 0 : 150 + w.g * 90; return [h, h, h]; }, { srgb: false })
+    };
+}
+
+export function sand() {
+    const dune = tileNoise(51, 3, 4), grit = tileNoise(52, 96, 2);
+    const ripple = (u, v) => Math.sin((v * 14 + dune(u, v) * 3.2) * Math.PI * 2) * 0.5 + 0.5;
+    return {
+        map: pixels(512, (u, v) => {
+            const k = 0.84 + dune(u, v) * 0.18 + ripple(u, v) * 0.05 + (grit(u, v) - 0.5) * 0.16;
+            return [242 * k, 206 * k, 150 * k];
+        }),
+        bump: pixels(512, (u, v) => { const h = ripple(u, v) * 70 + dune(u, v) * 120 + grit(u, v) * 50; return [h, h, h]; }, { srgb: false })
+    };
+}
+
+// Reboco claro: multiplica a cor de cada prédio.
+export function plaster() {
+    const stain = tileNoise(61, 3, 4), grit = tileNoise(62, 48, 3);
+    return {
+        map: pixels(512, (u, v) => { const k = 205 + stain(u, v) * 44 + (grit(u, v) - 0.5) * 26; return [k, k * 0.99, k * 0.97]; }),
+        bump: pixels(512, (u, v) => { const h = grit(u, v) * 255; return [h, h, h]; }, { srgb: false })
+    };
+}
+
+// Lado de fora da aba: zigue-zague vermelho na volta toda. v = 0 no centro, 1 na borda.
+export function hatBrim() {
+    return draw(2048, 256, (c, w, h) => {
+        c.fillStyle = '#2b8c35'; c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#d32a26'; c.lineWidth = 11; c.lineJoin = 'miter'; c.beginPath();
+        for (let i = -1; i <= 37; i++) c.lineTo(i * w / 36, h * (1 - (i % 2 ? 0.86 : 0.7)));
+        c.stroke();
+    });
+}
+
+export function headband() {
+    return draw(1024, 128, (c, w, h) => {
+        c.fillStyle = '#f4f2ec'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#d3232b'; c.beginPath(); c.ellipse(w / 2, h / 2, 41, 49, 0, 0, Math.PI * 2); c.fill();
+    });
+}
+
+// Interior das lojas visto pela vitrine: prateleiras, luminárias e clientes em silhueta.
+export function shopWindow() {
+    return draw(512, 256, (c, w, h) => {
+        const rand = random(75), g = c.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, '#ffcf7d'); g.addColorStop(0.55, '#e88a3c'); g.addColorStop(1, '#7a3420'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+        for (const y of [96, 150]) {
+            c.fillStyle = '#6b2f1d'; c.fillRect(20, y, w - 40, 6);
+            for (let x = 30; x < w - 40; x += 13 + rand() * 9) { const t = 14 + rand() * 24; c.fillStyle = ['#a8331f', '#2d6b56', '#f6e2b0', '#5b2a1c', '#d9762a'][Math.floor(rand() * 5)]; c.beginPath(); c.roundRect(x, y - t, 9, t, 3); c.fill(); }
+        }
+        for (let x = 64; x < w; x += 128) { c.fillStyle = '#4a2318'; c.fillRect(x - 1, 0, 2, 30); const l = c.createRadialGradient(x, 40, 2, x, 40, 46); l.addColorStop(0, '#fff6cf'); l.addColorStop(1, '#fff0b000'); c.fillStyle = l; c.fillRect(x - 46, 0, 92, 90); }
+        c.fillStyle = '#3c1a14';
+        for (let i = 0; i < 4; i++) { const x = 50 + i * 125 + rand() * 40, y = 160 + rand() * 14; c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); c.beginPath(); c.ellipse(x, y + 54, 27, 42, 0, 0, 7); c.fill(); }
+        c.fillRect(0, 226, w, 30);
+    }, { repeat: false });
+}
+
+// Folha de palmeira com recorte: u ao longo da nervura, v atravessado.
+export function frond() {
+    return draw(512, 256, (c, w, h) => {
+        const rand = random(81), mid = h / 2;
+        for (let i = 0; i < 74; i++) for (const side of [-1, 1]) {
+            const t = i / 74, x = 8 + t * (w - 70);
+            const len = (Math.sin(Math.PI * Math.min(1, t * 0.86 + 0.14)) * 0.82 + 0.16) * (mid - 6) * (0.86 + rand() * 0.14);
+            const tone = 0.72 + rand() * 0.4;
+            c.fillStyle = `rgb(${92 * tone},${150 * tone},${52 * tone})`;
+            c.beginPath(); c.moveTo(x, mid - side * 1); c.quadraticCurveTo(x + 20, mid + side * len * 0.55, x + 46, mid + side * len);
+            c.quadraticCurveTo(x + 28, mid + side * len * 0.42, x + 11, mid); c.fill();
+        }
+        c.strokeStyle = '#b9a850'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, mid); c.lineTo(w - 24, mid); c.stroke();
+    }, { repeat: false });
+}
+
+export const SIGNS = ['SUSHINACHOS', 'TAQUERIA', 'TEMAKERIA', 'PALETAS', 'RAMEN BAR', 'CANTINA', 'PRAIA DO GRAVATÁ', 'SUSHI'];
+export function signs() {
+    const colors = [['#c8352b', '#fff1cf'], ['#1f6f62', '#ffe2a0'], ['#26304f', '#ffd9c0'], ['#e0537a', '#fff4e0'],
+        ['#3a221d', '#ffb648'], ['#e08a22', '#fff6df'], ['#1b6b7d', '#fff6df'], ['#fff1cf', '#c8352b']];
+    return draw(1024, 1024, (c, w, h) => {
+        const row = h / SIGNS.length;
+        SIGNS.forEach((text, i) => {
+            c.fillStyle = colors[i][0]; c.fillRect(0, i * row, w, row);
+            c.strokeStyle = colors[i][1]; c.lineWidth = 5; c.strokeRect(14, i * row + 12, w - 28, row - 24);
+            c.fillStyle = colors[i][1]; c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.font = '84px "Fredoka One", "Arial Black", sans-serif';
+            c.fillText(text, w / 2, (i + 0.54) * row, w - 80);
+        });
+    }, { repeat: false });
+}
+
+export function coinFace() {
+    return draw(256, 256, c => {
+        const g = c.createRadialGradient(100, 90, 10, 128, 128, 130);
+        g.addColorStop(0, '#ffe98c'); g.addColorStop(1, '#f2a51c');
+        c.fillStyle = g; c.fillRect(0, 0, 256, 256);
+        c.strokeStyle = '#c87708'; c.lineWidth = 9; c.beginPath(); c.arc(128, 128, 96, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#a85a05'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.font = '104px "Fredoka One", "Arial Black", sans-serif'; c.fillText('SN', 128, 136);
+    }, { repeat: false });
+}
+
+// Normais das ondas a partir do ruído.
+export function waves() {
+    const a = tileNoise(91, 5, 5), size = 256, e = 1 / size;
+    return pixels(size, (u, v) => {
+        const dx = (a(u + e, v) - a(u - e, v)) * 11, dy = (a(u, v + e) - a(u, v - e)) * 11;
+        const n = 1 / Math.sqrt(dx * dx + dy * dy + 1);
+        return [(-dx * n * 0.5 + 0.5) * 255, (-dy * n * 0.5 + 0.5) * 255, (n * 0.5 + 0.5) * 255];
+    }, { srgb: false });
+}

@@ -1,0 +1,12 @@
+html.mode-3d, html.mode-3d body { margin: 0; height: 100%; overflow: hidden; background: #e79a5c; }
+html.mode-3d body > *:not(#run3d) { display: none !important; }
+#run3d { position: fixed; inset: 0; font-family: Nunito, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+#run3d canvas { display: block; width: 100%; height: 100%; }
+#run3d .r3-loading { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff6e0; background: #c9683f; }
+#run3d .r3-bar { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #2b1a22cc; }
+#run3d button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #fff3dc; font: 700 14px Nunito, sans-serif; white-space: nowrap; cursor: pointer; }
+#run3d button[aria-pressed="true"] { background: #ffc247; color: #3a1d12; }
+#run3d button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+#run3d .r3-quality { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: #2b1a22aa; }
+#run3d .r3-quality button { padding: 0 11px; font-size: 13px; }
+@media (max-width: 480px) { #run3d .r3-bar button { padding: 0 9px; font-size: 12.5px; } }
