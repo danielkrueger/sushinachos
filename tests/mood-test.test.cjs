@@ -10,11 +10,11 @@ const stage=(hostname,search)=>scope.stage({hostname,search});
 
 test('?clima=1 to 4 picks the stage on local addresses',()=>{
  for(const host of ['localhost','127.0.0.1','192.168.1.22','10.0.0.5','172.20.0.1'])
-  assert.deepEqual([1,2,3,4].map(n=>stage(host,`?clima=${n}`)),[0,1,2,3]);
+  for(const name of ['clima','chegada'])assert.deepEqual([1,2,3,4].map(n=>stage(host,`?${name}=${n}`)),[0,1,2,3]);
 });
 test('the mood test is off on the published site, without the parameter or with another value',()=>{
- for(const host of ['sushinachos.com.br','192.168.1.22.example.com','172.32.0.1','8.8.8.8'])assert.equal(stage(host,'?clima=2'),null,host);
- for(const search of ['','?3d=1','?clima=','?clima=0','?clima=5','?clima=22','?clima=noite'])assert.equal(stage('localhost',search),null,search);
+ for(const host of ['sushinachos.com.br','192.168.1.22.example.com','172.32.0.1','8.8.8.8'])for(const name of ['clima','chegada'])assert.equal(stage(host,`?${name}=2`),null,host);
+ for(const search of ['','?3d=1','?clima=','?clima=0','?clima=5','?clima=22','?clima=noite','?chegada=','?chegada=5'])assert.equal(stage('localhost',search),null,search);
 });
 test('a mood test run never becomes points, a record or a submitted play',()=>{
  const body=main.match(/function handleGameOver\(score\) \{[\s\S]*?\r?\n    \}/)[0];

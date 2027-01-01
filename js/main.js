@@ -26,7 +26,8 @@ const ChefJohnGames = (() => {
 
     // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas
-    const testStage = testStageFrom(location); // teste de clima: etapa em que a corrida começa, ou null
+    const testStage = testStageFrom(location); // teste de clima ou de chegada: etapa em que a corrida começa, ou null
+    const testArrival = testStage !== null && new URLSearchParams(location.search).has('chegada');
     let hasMusic = false;          // a partida atual (corrida 3D) tem música
     let musicMoment = '', musicPace = 'normal';
     let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
@@ -157,11 +158,11 @@ const ChefJohnGames = (() => {
         if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
     }
 
-    // /?clima=1 a 4 abre a corrida direto naquele clima, sem valer pontos. Só no servidor de desenvolvimento,
+    // /?clima=1 a 4 abre a corrida direto naquele clima, e /?chegada=1 a 4, a 120 m do fim dele. Não valem pontos. Só no servidor de desenvolvimento,
     // reconhecido pelo endereço local; no site publicado o parâmetro é ignorado.
     function testStageFrom({ hostname, search }) {
         const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(hostname);
-        const mood = new URLSearchParams(search).get('clima');
+        const query = new URLSearchParams(search), mood = query.get('chegada') ?? query.get('clima');
         return local && /^[1-4]$/.test(mood) ? mood - 1 : null;
     }
 
@@ -566,6 +567,7 @@ const ChefJohnGames = (() => {
         currentGame = running ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
         currentGame.start();
         if (testStage !== null && running) currentGame.stage = testStage;
+        if (testArrival && running) currentGame.distance = currentGame.stageLength() - 120;
         hasMusic = running;
         musicMoment = '';
         musicPace = 'normal';
@@ -707,7 +709,7 @@ const ChefJohnGames = (() => {
 
         const bestEl = document.getElementById('best-score-display');
         if (!counts) {
-            bestEl.textContent = 'Teste de clima: não vale pontos';
+            bestEl.textContent = 'Teste: não vale pontos';
         } else if (isNewBest && score > 0) {
             bestEl.textContent = '🏆 Novo recorde!';
         } else {
