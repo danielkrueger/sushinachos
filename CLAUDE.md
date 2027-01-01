@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Três jogos arcade inspirados no restaurante de comida mexicana e japonesa **Sushinachos** (Pega Sushinachos, Corrida Sushinachos, Ninja Sushinachos) em JavaScript puro e Canvas 2D, mais campanhas com brindes reais (cupons validados no caixa) e um backoffice em `/admin`. Sem build, sem módulos: os scripts do jogo são globais carregados por `index.html`. A única dependência de produção é `pg`, usada só pelo `server.js` (ranking, campanhas e cupons em PostgreSQL); `@electric-sql/pglite` é devDependency para testes e servidor de desenvolvimento sem Postgres local. Textos da interface em pt-BR.
+Três jogos arcade inspirados no restaurante de comida mexicana e japonesa **Sushinachos** (Pega Sushinachos, Corrida Sushinachos, Ninja Sushinachos) em JavaScript puro (Canvas 2D e, na corrida, Three.js), mais campanhas com brindes reais (cupons validados no caixa) e um backoffice em `/admin`. Sem build, sem módulos: os scripts do jogo são globais carregados por `index.html`. A única dependência de produção é `pg`, usada só pelo `server.js` (ranking, campanhas e cupons em PostgreSQL); `@electric-sql/pglite` é devDependency para testes e servidor de desenvolvimento sem Postgres local. Textos da interface em pt-BR.
 
 ## Comandos
 
@@ -23,12 +23,15 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 ## Arquitetura
 
 - `js/main.js` — telas, tutorial, loop `requestAnimationFrame`, pausa (Escape e troca de aba), saldo de SN Coin e recordes em `localStorage` (`sushinachosTotalPoints`, `sushinachosBestScores`; com fallback para legados). Guarda o nome do jogador (`sushinachosPlayerName`) e controla a faixa de campanhas, o cadastro, o envio da partida no game over, "Meus brindes", e tela de ranking.
+- `js/home.js` e `css/home.css` — página inicial: a rolagem move as camadas e faz o mascote correr até o restaurante (só enfeite, não mexe no saldo). As imagens de `assets/home/` são capturas do cenário de `js/3d`: se o mascote ou a orla mudarem lá, precisam ser refeitas.
 - `js/campaigns.js` — cliente de `/api/campaigns`, `/api/players`, `/api/players/me` e `/api/plays`.
 - `js/ranking.js` — cliente HTTP fino para `/api/session` e `/api/ranking`.
-- `js/pizza-{catcher,runner,ninja}.js` — classes globais dos três jogos.
+- `js/pizza-{catcher,ninja}.js` — classes globais dos jogos em Canvas; `js/pizza-runner.js` tem só as regras da corrida (`RunnerRules`).
+- `js/3d/` — a corrida em 3D (módulos ES, Three.js em `vendor/`); `boot.js` só carrega o resto quando a corrida é aberta. Sem WebGL2 a corrida não abre.
 - `js/art.js` — desenhos Canvas compartilhados (chef, comidas, moedas SN, cozinha/balcão).
-- `js/audio.js` — áudio sintetizado via Web Audio API.
+- `js/audio.js` — efeitos sintetizados e música da corrida 3D (`assets/audio/`) via Web Audio API; `js/main.js` conduz a música observando o estado da corrida.
 - `js/covers.js` — capas dinâmicas do menu renderizadas no próprio Canvas.
+- `js/3d/` — desenho 3D da Corrida, aberto pelo menu quando há WebGL2/importmap; sem isso, ou se o WebGL cair no meio, `main.js` segue com `PizzaRunnerGame` (2D). `/?3d=1` abre direto na corrida e `/?3d=0` força o 2D. Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não chama a API (pontuação, ranking e campanhas ficam em `main.js`, iguais nas duas versões). As regras (classe `RunnerRules` em `js/pizza-runner.js`) são as mesmas do jogo 2D: mude lá, nunca no desenho. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
 - `server.js` — servidor Node único (só `pg` como dependência): serve estáticos (`index.html`, `css/`, `js/`, `assets/`) e expõe as APIs de ranking, campanhas e admin (`/admin` serve `admin.html`).
 
 ## Arte e Identidade

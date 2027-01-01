@@ -94,6 +94,7 @@ test('resolveStatic serves only allow-listed project files', () => {
   assert.ok(resolveStatic('/css/style.css'));
   assert.ok(resolveStatic('/js/main.js'));
   assert.ok(resolveStatic('/assets/logo-chef-john.png'));
+  assert.equal(resolveStatic('/assets/audio/corrida.m4a').contentType, 'audio/mp4');
   assert.equal(resolveStatic('/../server.js'), null);
   assert.equal(resolveStatic('/%2e%2e/server.js'), null);
   assert.equal(resolveStatic('/.env'), null);
@@ -117,6 +118,11 @@ test('static files carry hardening headers and no-store JSON errors', async () =
     assert.equal(page.headers.get('content-type'), 'text/html; charset=utf-8');
     assert.equal(page.headers.get('x-frame-options'), 'DENY');
     assert.equal(page.headers.get('strict-transport-security'), 'max-age=31536000');
+
+    const music = await fetch(`${base}/assets/audio/chegada.m4a`);
+    assert.equal(music.status, 200);
+    assert.equal(music.headers.get('content-type'), 'audio/mp4');
+    assert.equal((await music.arrayBuffer()).byteLength, 87860);
 
     const missing = await fetch(`${base}/nope.html`);
     assert.equal(missing.status, 404);

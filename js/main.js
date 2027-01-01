@@ -24,6 +24,15 @@ const ChefJohnGames = (() => {
     let quitTracked = false;       // game_quit is sent at most once per play
     let trackedDeliveryStage = -1; // runner stage already reported as runner_delivery
 
+    // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
+    let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas
+    const testStage = testStageFrom(location); // teste de clima ou de chegada: etapa em que a corrida começa, ou null
+    const testArrival = testStage !== null && new URLSearchParams(location.search).has('chegada');
+    let hasMusic = false;          // a partida atual (corrida 3D) tem música
+    let musicMoment = '', musicPace = 'normal';
+    let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
+    let runnerTicket = 0;          // descarta a espera de um cenário quando o jogador já saiu ou trocou de modo
+
     // ---- Campaigns state (window.ChefJohnCampaigns, backend may be absent) ----
     let campaignsData = null;        // last GET /api/campaigns response, or null when unavailable/empty
     let campaignsById = {};          // id -> campaign, from the last fetch
@@ -81,7 +90,7 @@ const ChefJohnGames = (() => {
             runner: {
                 icon: '🏃',
                 title: 'Entrega Sushinachos',
-                text: 'A próxima entrega é sua!\n\n👉 Deslize para os lados: troque de faixa.\n👆 Deslize para cima: pule as barreiras e os buracos.\n👇 Deslize para baixo: passe sob os toldos.\n⚡ Botão TURBO: toque no botão para acelerar por alguns segundos!\n\nEntregue o pedido de sushi & nachos, volte ao Sushinachos para pegar o próximo e siga assim! Cada chegada vale 100 SN Coin de bônus, e a corrida fica mais longa e mais rápida.'
+                text: '' // a abertura da corrida só tem o botão de jogar
             },
             ninja: {
                 icon: '⚔️',
@@ -98,7 +107,7 @@ const ChefJohnGames = (() => {
             runner: {
                 icon: '🏃',
                 title: 'Entrega Sushinachos',
-                text: 'A próxima entrega é sua!\n\n← → ou A / D: troque de faixa.\n↑, Barra de Espaço ou W: pule as barreiras e os buracos.\n↓ ou S: deslize sob os toldos.\n⚡ Tecla Shift (ou clique em TURBO): acelere por alguns segundos!\n\nEntregue o pedido de sushi & nachos, volte ao Sushinachos para pegar o próximo e siga assim! Cada chegada vale 100 SN Coin de bônus, e a corrida fica mais longa e mais rápida.'
+                text: '' // a abertura da corrida só tem o botão de jogar
             },
             ninja: {
                 icon: '⚔️',
@@ -144,7 +153,19 @@ const ChefJohnGames = (() => {
         document.addEventListener('visibilitychange', () => { if (document.hidden && currentGame && !isPaused && !finished && !tutorial) pauseGame(); });
         window.addEventListener('pagehide', () => trackQuit('close'));
 
+        const cached = window.ChefJohnCampaigns && window.ChefJohnCampaigns.cachedList();
+        if (cached) renderCampaignsStrip(cached);
         refreshCampaigns();
+        // Atalho direto para a corrida: /?3d=1
+        if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
+    }
+
+    // /?clima=1 a 4 abre a corrida direto naquele clima, e /?chegada=1 a 4, a 120 m do fim dele. Não valem pontos. Só no servidor de desenvolvimento,
+    // reconhecido pelo endereço local; no site publicado o parâmetro é ignorado.
+    function testStageFrom({ hostname, search }) {
+        const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(hostname);
+        const query = new URLSearchParams(search), mood = query.get('chegada') ?? query.get('clima');
+        return local && /^[1-4]$/.test(mood) ? mood - 1 : null;
     }
 
     // ============================================================
@@ -199,7 +220,8 @@ const ChefJohnGames = (() => {
     function resizeCanvas() {
         if (!screens.game) return;
         updateCanvasRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Na corrida 3D este canvas só recebe os toques: fica sem pixels para não gastar memória.
+        const dpr = screens.game.classList.contains('is-3d') ? 0 : Math.min(window.devicePixelRatio || 1, 2);
         const rect = screens.game.getBoundingClientRect();
         canvas.width = rect.width * dpr;
         canvas.height = rect.height * dpr;
@@ -271,6 +293,14 @@ const ChefJohnGames = (() => {
         document.getElementById('pause-btn').addEventListener('click', () => {
             if (currentGame) pauseGame();
         });
+        const soundBtn = document.getElementById('sound-btn');
+        const showSound = () => {
+            const muted = window.ChefJohnAudio.isMuted();
+            soundBtn.textContent = muted ? '🔇' : '🔊';
+            soundBtn.setAttribute('aria-pressed', String(!muted));
+        };
+        soundBtn.addEventListener('click', () => { window.ChefJohnAudio.setMuted(!window.ChefJohnAudio.isMuted()); showSound(); });
+        showSound();
     }
 
     function setupOverlayListeners() {
@@ -282,6 +312,11 @@ const ChefJohnGames = (() => {
         document.getElementById('retry-btn').addEventListener('click', retryGame);
         document.getElementById('menu-btn').addEventListener('click', quitToMenu);
         document.getElementById('tutorial-start-btn').addEventListener('click', () => {
+            if (!currentGame) {
+                // A corrida não abriu (showRunnerProblem): tenta de novo ou volta ao menu.
+                if (currentGameType === 'runner') { if (window.SushinachosRun3D?.supported()) prepareRunner(); else quitToMenu(); }
+                return;
+            }
             document.getElementById('tutorial-overlay').classList.add('hidden');
             tutorial = false;
             track('tutorial_conclude', { game: currentGameType });
@@ -378,8 +413,33 @@ const ChefJohnGames = (() => {
     }
 
     // ---- Keyboard handler ----
+    // Fim de jogo no teclado: setas para cima e para baixo percorrem os botões, e o Enter vale "Jogar de Novo" se nada mais for escolhido.
+    function handleGameOverKey(e) {
+        if (!['ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) return;
+        const overlay = document.getElementById('gameover-overlay');
+        if (overlay.classList.contains('hidden')) return;
+        const inside = overlay.contains(document.activeElement);
+        if (['coupon-modal', 'register-modal'].some(id => !document.getElementById(id).classList.contains('hidden'))) {
+            // Um aviso aberto por cima não pode acionar o botão que ficou atrás dele.
+            if (inside) e.preventDefault();
+            return;
+        }
+        // Tecla ainda apertada da corrida não escolhe nada.
+        if (e.repeat || performance.now() - gameOverAt < 500) { e.preventDefault(); return; }
+        const retry = document.getElementById('retry-btn');
+        if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter' && !inside) { e.preventDefault(); retry.click(); }
+            return;
+        }
+        e.preventDefault();
+        const buttons = [...overlay.querySelectorAll('button')].filter(b => b.offsetParent);
+        const from = buttons.indexOf(inside ? document.activeElement : retry);
+        buttons[(from + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus();
+    }
+
     function handleKeyDown(e) {
-        if (!currentGame || finished || tutorial) return;
+        if (finished) { handleGameOverKey(e); return; }
+        if (!currentGame || tutorial) return;
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
         if (e.repeat && currentGameType === 'runner') return;
         if (e.key === 'Escape') {
@@ -402,14 +462,91 @@ const ChefJohnGames = (() => {
         track('game_start', { game: gameType });
         showScreen('game');
         screens.game.dataset.game = gameType;
+        fillTutorial(gameType);
+        document.getElementById('tutorial-overlay').classList.remove('hidden');
+        document.getElementById('runner-controls').classList.toggle('hidden', gameType !== 'runner');
+        setStartButton(false);
+        if (gameType === 'runner') prepareRunner();
+        else actuallyStartGame();
+    }
+
+    function fillTutorial(gameType) {
         const platform = isMobilePlatform() ? 'mobile' : 'desktop';
         const tut = (TUTORIALS[platform] && TUTORIALS[platform][gameType]) || TUTORIALS[gameType];
         document.getElementById('tutorial-icon').textContent = tut.icon;
         document.getElementById('tutorial-title').textContent = tut.title;
         document.getElementById('tutorial-text').textContent = tut.text;
-        document.getElementById('tutorial-overlay').classList.remove('hidden');
-        document.getElementById('runner-controls').classList.toggle('hidden', gameType !== 'runner');
+    }
+
+    function setStartButton(waiting) {
+        const button = document.getElementById('tutorial-start-btn');
+        button.disabled = waiting;
+        button.textContent = 'Bora jogar! →';
+        document.querySelector('.tutorial-content').classList.toggle('loading', waiting); // css/3d.css
+    }
+
+    // O cenário da corrida é montado com o loading na tela de abertura.
+    async function prepareRunner() {
+        const run3d = window.SushinachosRun3D, ticket = ++runnerTicket;
+        fillTutorial('runner');
+        if (!stage3d) {
+            cancelAnimationFrame(animationFrameId);
+            if (currentGame) currentGame.destroy();
+            currentGame = null;
+            screens.game.classList.add('is-3d');
+            setStartButton(true);
+            const stage = run3d?.supported() ? await run3d.load(screens.game, dropStage3d) : null;
+            if (stage) stage3d = stage;
+            if (ticket !== runnerTicket || !tutorial || currentGameType !== 'runner') return;
+            setStartButton(false);
+            if (!stage) { showRunnerProblem(); return; }
+        }
         actuallyStartGame();
+    }
+
+    // A corrida não abriu: explica no lugar do tutorial, e o botão tenta de novo ou volta ao menu.
+    function showRunnerProblem() {
+        const supported = window.SushinachosRun3D?.supported();
+        document.getElementById('tutorial-title').textContent = 'A corrida não abriu';
+        document.getElementById('tutorial-text').textContent = supported
+            ? 'O cenário não carregou. Confira a internet e tente de novo.'
+            : 'Este aparelho ou navegador não consegue mostrar a corrida em 3D. Atualize o navegador ou jogue o Pega e o Ninja, que funcionam normalmente.';
+        document.getElementById('tutorial-start-btn').textContent = supported ? 'Tentar de novo' : 'Voltar ao menu';
+    }
+
+    // O navegador tirou o WebGL ou o desenho falhou. No fim de jogo não há o que fazer: a próxima partida monta outro cenário.
+    function dropStage3d() {
+        const old = currentGame;
+        stage3d = null;
+        if (!old?.stage3d || finished) return;
+        if (!tutorial && !isPaused) pauseGame();
+        cancelAnimationFrame(animationFrameId);
+        currentGame = null;
+        if (tutorial) { old.destroy(); showRunnerProblem(); } else rebuildRunner(old);
+    }
+
+    // Monta outro cenário com a partida pausada e continua de onde ela estava; se não der, a partida termina valendo os pontos feitos.
+    async function rebuildRunner(old) {
+        const ticket = ++runnerTicket, resume = document.getElementById('resume-btn'), label = resume.textContent;
+        resume.disabled = true;
+        resume.textContent = 'Remontando a orla…';
+        const stage = await window.SushinachosRun3D.load(screens.game, dropStage3d);
+        resume.disabled = false;
+        resume.textContent = label;
+        if (stage) stage3d = stage;
+        if (ticket !== runnerTicket || currentGameType !== 'runner') return;
+        if (!stage) {
+            currentGame = old;
+            document.getElementById('pause-overlay').classList.add('hidden');
+            handleGameOver(old.score);
+            return;
+        }
+        const size = getCanvasLogicalSize(), game = stage.createGame(size.width, size.height, handleGameOver);
+        for (const key of Object.keys(new RunnerRules(1, 1, null))) if (!['w', 'h', 'onGameOver'].includes(key)) game[key] = old[key];
+        game.intro = false;
+        old.destroy();
+        currentGame = game;
+        currentGame.render();
     }
 
     function actuallyStartGame() {
@@ -424,11 +561,19 @@ const ChefJohnGames = (() => {
         if (window.ChefJohnRanking) {
             window.ChefJohnRanking.createSession().then(token => { apiSession = token; });
         }
+        const running = currentGameType === 'runner';
+        screens.game.classList.toggle('is-3d', running);
         resizeCanvas();
         const size = getCanvasLogicalSize();
-        const Game = { catcher: PizzaCatcherGame, runner: PizzaRunnerGame, ninja: PizzaNinjaGame }[currentGameType];
-        currentGame = new Game(canvas, size.width, size.height, handleGameOver);
+        const Game = { catcher: PizzaCatcherGame, ninja: PizzaNinjaGame }[currentGameType];
+        currentGame = running ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
         currentGame.start();
+        if (testStage !== null && running) currentGame.stage = testStage;
+        if (testArrival && running) currentGame.distance = currentGame.stageLength() - 120;
+        hasMusic = running;
+        musicMoment = '';
+        musicPace = 'normal';
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(hasMusic, hasMusic && stage3d.musicFor(currentGame.stage));
         finished = false;
         isPaused = tutorial;
         document.getElementById('game-score').textContent = '0';
@@ -436,6 +581,14 @@ const ChefJohnGames = (() => {
         currentGame.render();
         lastTime = performance.now();
         if (!tutorial) animationFrameId = requestAnimationFrame(gameLoop);
+        else if (currentGame?.preview) animationFrameId = requestAnimationFrame(previewLoop);
+    }
+
+    function previewLoop(timestamp) {
+        if (!tutorial || !currentGame?.preview) return;
+        animationFrameId = requestAnimationFrame(previewLoop);
+        currentGame.preview(Math.max(0, Math.min((timestamp - lastTime) / 1000, 0.05)));
+        lastTime = timestamp;
     }
 
     function gameLoop(timestamp) {
@@ -446,6 +599,7 @@ const ChefJohnGames = (() => {
         playElapsed += dt;
 
         currentGame.update(dt);
+        if (hasMusic) followMusic();
         const delivering=currentGame.state==='delivery';
         document.getElementById('delivery-overlay').classList.toggle('hidden',!delivering);
         if(delivering&&currentGame.deliveryInfo){
@@ -459,6 +613,7 @@ const ChefJohnGames = (() => {
             track('runner_delivery',{...playStats(),destination:currentGame.destinationKind()});
         }
         currentGame.render();
+        if (!currentGame) return; // o cenário caiu durante o desenho (dropStage3d)
 
         // Update HUD
         document.getElementById('game-score').textContent =
@@ -468,6 +623,32 @@ const ChefJohnGames = (() => {
         if (!finished && !isPaused) animationFrameId = requestAnimationFrame(gameLoop);
     }
 
+    // A música acompanha o estado da corrida; as regras não sabem que ela existe.
+    function followMusic() {
+        const audio = window.ChefJohnAudio, run = currentGame;
+        if (!audio || !run) return;
+        const moment = run.state + run.stage;
+        if (moment !== musicMoment) {
+            musicMoment = moment;
+            musicPace = 'normal';
+            if (run.state === 'playing') audio.startMusic(stage3d.musicFor(run.stage));
+            else if (run.state === 'arriving') {
+                audio.normalMusic();
+                // Freada uniforme até parar: o tempo que falta é o dobro da distância pela velocidade.
+                audio.arriveMusic(2 * (run.stopAt() - run.distance) / run.speed);
+            } else if (run.state === 'gameover') audio.crashMusic();
+        }
+        if (run.state !== 'playing') return;
+        // O sopro da volta começa um pouco antes, para o tom cair no instante em que o turbo acaba.
+        const boost = Math.max(run.turboTime, run.pepperTime); // a pimenta usa a mesma música do turbo
+        const pace = boost > 0.14 ? 'turbo' : boost > 0 ? 'voltando' : 'normal';
+        if (pace === musicPace) return;
+        musicPace = pace;
+        if (pace === 'turbo') audio.turboMusic();
+        else if (pace === 'voltando') audio.endTurboMusic(boost);
+        else audio.normalMusic();
+    }
+
     function updateRunnerTurboUI() {
         const btn = document.getElementById('runner-turbo');
         if (!btn) return;
@@ -475,7 +656,7 @@ const ChefJohnGames = (() => {
         const active = runner && currentGame.turboTime > 0;
         const cooldown = runner ? currentGame.turboCooldown : 0;
         const small = btn.querySelector('small');
-        btn.disabled = !runner || isPaused || finished || tutorial || cooldown > 0;
+        btn.disabled = !runner || isPaused || finished || tutorial || cooldown > 0 || currentGame.pepperTime > 0;
         btn.classList.toggle('turbo-active', Boolean(active));
         if (small) small.textContent = active ? `TURBO ${currentGame.turboTime.toFixed(1)}s` : cooldown > 0 ? `${cooldown.toFixed(1)}s` : 'TURBO';
         btn.setAttribute('aria-label', active ? 'Turbo ativado' : cooldown > 0 ? `Turbo recarregando, ${cooldown.toFixed(1)} segundos` : 'Ativar Turbo');
@@ -485,6 +666,7 @@ const ChefJohnGames = (() => {
         if (finished || tutorial || !currentGame) return;
         if (currentGame.onTouchEnd) currentGame.onTouchEnd(0, 0);
         isPaused = true;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.pause();
         cancelAnimationFrame(animationFrameId);
         track('pause', { game: currentGameType });
         document.getElementById('pause-overlay').classList.remove('hidden');
@@ -495,6 +677,7 @@ const ChefJohnGames = (() => {
         cancelAnimationFrame(animationFrameId);
         document.getElementById('pause-overlay').classList.add('hidden');
         isPaused = false;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.unlock();
         lastTime = performance.now();
         animationFrameId = requestAnimationFrame(gameLoop);
     }
@@ -509,15 +692,16 @@ const ChefJohnGames = (() => {
         const duration = Math.round(playElapsed * 10) / 10;
         track('game_over', playStats(score));
         const deliveries = currentGameType === 'runner' && currentGame ? currentGame.deliveries : undefined;
-        pendingRanking = { game: currentGameType, score, duration, deliveries };
+        const counts = testStage === null || currentGameType !== 'runner';
+        pendingRanking = counts ? { game: currentGameType, score, duration, deliveries } : null;
 
         // Best score
         const prevBest = bestScores[currentGameType] || 0;
-        const isNewBest = score > prevBest;
+        const isNewBest = counts && score > prevBest;
         if (isNewBest) bestScores[currentGameType] = score;
 
         // Add points
-        totalPoints += score;
+        if (counts) totalPoints += score;
         saveData();
         updatePointsDisplay();
 
@@ -526,7 +710,9 @@ const ChefJohnGames = (() => {
             score.toLocaleString('pt-BR');
 
         const bestEl = document.getElementById('best-score-display');
-        if (isNewBest && score > 0) {
+        if (!counts) {
+            bestEl.textContent = 'Teste: não vale pontos';
+        } else if (isNewBest && score > 0) {
             bestEl.textContent = '🏆 Novo recorde!';
         } else {
             bestEl.textContent = `Melhor: ${(bestScores[currentGameType] || 0).toLocaleString('pt-BR')}`;
@@ -540,8 +726,10 @@ const ChefJohnGames = (() => {
         document.getElementById('gameover-title').textContent =
             titles[Math.floor(Math.random() * titles.length)];
 
-        handlePostGamePlayerFlow(score);
+        handlePostGamePlayerFlow(counts ? score : 0);
         document.getElementById('gameover-overlay').classList.remove('hidden');
+        gameOverAt = performance.now();
+        document.getElementById('retry-btn').focus({ preventScroll: true });
     }
 
     // ============================================================
@@ -628,6 +816,8 @@ const ChefJohnGames = (() => {
         document.getElementById('gameover-overlay').classList.add('hidden');
         if (currentGame && currentGame.destroy) currentGame.destroy();
         currentGame = null;
+        // O cenário caiu na tela de fim de jogo: abre a corrida do começo, com o tutorial.
+        if (currentGameType === 'runner' && !stage3d) { finished = false; startGame('runner'); return; }
         actuallyStartGame();
     }
 
@@ -641,6 +831,8 @@ const ChefJohnGames = (() => {
         if (currentGame && currentGame.destroy) currentGame.destroy();
         currentGame = null;
         currentGameType = null;
+        hasMusic = false;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(false);
         tutorial = false;
         finished = false;
         isPaused = false;
@@ -700,6 +892,8 @@ const ChefJohnGames = (() => {
         if (campaignCountdownTimer) { clearInterval(campaignCountdownTimer); campaignCountdownTimer = null; }
         campaignsData = data && Array.isArray(data.campaigns) && data.campaigns.length > 0 ? data : null;
         campaignsById = {};
+        const scrolled = trackEl.scrollLeft;
+        strip.removeAttribute('aria-busy');
         trackEl.textContent = '';
         if (!campaignsData) {
             strip.classList.add('hidden');
@@ -711,6 +905,7 @@ const ChefJohnGames = (() => {
             trackEl.appendChild(buildCampaignCard(c));
         });
         strip.classList.remove('hidden');
+        trackEl.scrollLeft = scrolled; // a resposta do servidor não desfaz a rolagem de quem já estava olhando
         updateCampaignCountdowns();
         campaignCountdownTimer = setInterval(updateCampaignCountdowns, 1000);
     }
@@ -744,7 +939,7 @@ const ChefJohnGames = (() => {
         if (isChef) {
             const photo = document.createElement('img');
             photo.className = 'campaign-chef-photo';
-            photo.src = 'assets/sushinachos-chef.png';
+            photo.src = 'assets/home/mascote.webp';
             photo.alt = 'Chef Sushinachos';
             card.appendChild(photo);
         }
@@ -791,6 +986,13 @@ const ChefJohnGames = (() => {
             label.textContent = `Já entregamos ${Number(c.collective.progress).toLocaleString('pt-BR')} de ${Number(c.collective.target).toLocaleString('pt-BR')}`;
             goal.appendChild(label);
             card.appendChild(goal);
+        }
+
+        if (!isChef) {
+            const rules = document.createElement('span');
+            rules.className = 'campaign-rules';
+            rules.textContent = 'Ver regras';
+            card.appendChild(rules);
         }
 
         card.addEventListener('click', () => openCampaignModal(c.id));
