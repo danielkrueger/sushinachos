@@ -9,6 +9,8 @@ document.querySelectorAll('[data-cover]').forEach(canvas => {
         // Quem vai abrir a corrida em 3D vê uma captura dela; sem a imagem, fica a capa 2D.
         if(window.SushinachosRun3D?.wanted()) {
             const shot=new Image();shot.onload=()=>ctx.drawImage(shot,0,0,w,h);shot.src='assets/runner-3d-cover.jpg';
+            // Já deixa guardada a imagem que abre a corrida enquanto o cenário é montado (css/3d.css).
+            new Image().src=`assets/runner-3d-open-${innerWidth/innerHeight>.8?'wide':'tall'}.jpg`;
         }
     } else {
         const isNinja = canvas.dataset.cover==='ninja';

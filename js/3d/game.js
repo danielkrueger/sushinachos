@@ -44,7 +44,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
     const renderer = new THREE.WebGLRenderer({ antialias: level === 'baixa', powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
     const canvas = renderer.domElement, hud = document.createElement('div'), $ = s => hud.querySelector(s);
-    canvas.className = 'r3-canvas'; hud.className = 'r3-hud'; hud.innerHTML = HUD; host.prepend(canvas, hud);
+    canvas.className = 'r3-canvas'; hud.className = 'r3-hud'; hud.innerHTML = HUD; hud.hidden = true; host.prepend(canvas, hud);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.2, 1200);
 
     const paintSky = createSky(renderer, scene), lights = createLights(scene), sun = lights.sun, hills = createHills(scene), glare = createGlare(scene);
@@ -195,7 +195,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
             shown = rules.stage; const wanted = MOODS[shown % MOODS.length]; if (wanted !== mood) setMood(wanted);
         }
         time += dt; shared.uTime.value = calm ? 1 : time;
-        placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud();
+        placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); canvas.classList.add('on');
         if (rules.state === 'playing' && !rules.intro) watchFrames();
         paint(dt);
     }

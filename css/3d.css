@@ -1,7 +1,11 @@
 /* Corrida 3D dentro da tela de jogo. Sem .is-3d, o cenário montado fica escondido e a corrida 2D usa o canvas de sempre. */
 .r3-canvas, .r3-hud { display: none; }
-#game-screen.is-3d { max-width: none; left: 0; transform: none; box-shadow: none; background: #c9683f; }
-#game-screen.is-3d .r3-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+#game-screen.is-3d { max-width: none; left: 0; transform: none; box-shadow: none; }
+/* Enquanto o cenário é montado, uma captura da própria abertura ocupa o lugar dele, no mesmo enquadramento (mascote a 28% em tela larga). */
+#game-screen.is-3d { background: #75606a url(../assets/runner-3d-open-wide.jpg) 28% 50% / cover no-repeat; }
+@media (max-aspect-ratio: 4/5) { #game-screen.is-3d { background-image: url(../assets/runner-3d-open-tall.jpg); background-position-x: 50%; } }
+#game-screen.is-3d .r3-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s; }
+#game-screen.is-3d .r3-canvas.on { opacity: 1; }
 #game-screen.is-3d #game-canvas { position: absolute; inset: 0; opacity: 0; }
 #game-screen.is-3d .r3-hud:not([hidden]) { display: block; position: absolute; inset: 0; z-index: 9; pointer-events: none; color: #fff6e0; }
 .r3-hud p { margin: 0; position: absolute; left: 12px; right: 12px; text-align: center; }
