@@ -1,5 +1,6 @@
 // Céu, sol, névoa e a curvatura da pista (só visual), compartilhados por todos os materiais do cenário.
 import * as THREE from 'three';
+import { END } from './corner.js';
 
 // Sol baixo sobre o mar, à frente e à esquerda. A luz usa um ângulo um pouco mais alto para as sombras não sumirem no horizonte.
 export const SUN = new THREE.Vector3(-0.358, 0.084, -0.934).normalize();
@@ -14,7 +15,7 @@ export const shared = {
     uTime: { value: 0 },
     uSky: { value: null },
     uTurn: { value: new THREE.Vector2(1, 0) },  // cosseno e seno do giro do céu nas curvas
-    uEnd: { value: -1e4 },                       // onde a rua termina: dali em diante só fica o que está fora dela
+    uStreet: { value: new THREE.Matrix4().makeTranslation(0, 0, 1e5) }, // do mundo para a avenida, com a esquina do restaurante na origem; longe quando não há esquina
     uFar: { value: 185 }                         // distância em que a rua termina de sumir na névoa
 };
 const SUN_BASE = SUN.clone(), LIGHT_BASE = SUN_LIGHT.clone();
@@ -60,27 +61,48 @@ vec3 applyHaze(vec3 color, vec3 ray) {
     return mix(color, mix(uFogCool, uFogSun, toSun), amount);
 }`;
 
+// A esquina abre um vão no comércio da avenida: loja, vaso, poste e fio que cairiam nele somem inteiros; o piso é recortado no fragmento.
+// anchor é o lugar de cada objeto no trecho (0 em tudo o que não é da avenida). O fio (x 3,75) some até o poste seguinte, para não ficar solto.
+// Os limites são quebrados de propósito: um objeto exatamente em cima deles piscaria.
+const OPENING = `
+uniform mat4 uStreet;
+attribute vec2 anchor;
+bool inOpening() {
+    if (anchor.x < 3.5) return false;
+    float ahead = -(uStreet * modelMatrix * vec4(anchor.x, 0., anchor.y, 1.)).z;
+    return ahead > ${(-END.s - 5.137).toFixed(3)} && ahead < (anchor.x < 3.7 ? 3.637 : anchor.x < 3.78 ? 42.137 : anchor.x > 15. ? 24.137 : 18.637);
+}`;
+// A sombra do que some também precisa sumir.
+export function openingDepth() {
+    const material = new THREE.MeshDepthMaterial();
+    material.onBeforeCompile = shader => {
+        shader.uniforms.uStreet = shared.uStreet;
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${OPENING}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nif (inOpening()) transformed.y -= 60.;');
+    };
+    return material;
+}
+
 // Injeta curvatura e névoa num material padrão. As sombras continuam calculadas no mundo plano.
 export function worldMaterial(material) {
     material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, shared);
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uEnd;\nattribute vec2 anchor;\nvarying vec3 vRay;`)
+            .replace('#include <common>', `#include <common>\n${BEND}\n${OPENING}\nvarying vec3 vSpot;\nvarying vec3 vRay;`)
             .replace('#include <project_vertex>', `
                 vec4 mvPosition = vec4(transformed, 1.);
                 #ifdef USE_INSTANCING
                     mvPosition = instanceMatrix * mvPosition;
                 #endif
                 mvPosition = modelMatrix * mvPosition;
-                // O restaurante fecha a rua: árvores, fios e postes que cairiam dentro dele descem inteiros para baixo do chão.
-                // As lojas somem 5 m antes, para nenhum toldo encostar na fachada. Os limites são quebrados de propósito: um objeto exatamente em cima deles piscaria. anchor é o lugar de cada objeto no trecho. O próprio restaurante é um grupo espelhado (determinante negativo) e fica de fora.
-                if (determinant(mat3(modelMatrix)) > 0. && mvPosition.y > .3 && anchor.x < 8. && anchor.x > -9.6 && modelMatrix[3].z + anchor.y < uEnd + (anchor.x > 5. ? 5.137 : .037)) mvPosition.y -= 60.;
+                vSpot = anchor.x == 0. ? vec3(0.) : (uStreet * mvPosition).xyz;
+                if (inOpening()) mvPosition.y -= 60.;
                 mvPosition = bendWorld(mvPosition);
                 vRay = mvPosition.xyz - cameraPosition;
                 mvPosition = viewMatrix * mvPosition;
                 gl_Position = projectionMatrix * mvPosition;`);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>\n${FOG}\nuniform float uFar;\nvarying vec3 vRay;`)
+            .replace('#include <common>', `#include <common>\n${FOG}\nuniform float uFar;\nvarying vec3 vSpot;\nvarying vec3 vRay;`)
+            .replace('#include <clipping_planes_fragment>', `if (vSpot.x > 3.05 && vSpot.y < .5 && vSpot.z > -3.5 && vSpot.z < ${END.s.toFixed(3)}) discard;\n#include <clipping_planes_fragment>`)
             .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, vRay);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(gl_FragColor.rgb, vRay * 5.), smoothstep(uFar * .6, uFar, length(vRay)));\n#include <tonemapping_fragment>');
     };
     material.customProgramCacheKey = () => 'orla';

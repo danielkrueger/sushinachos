@@ -107,12 +107,22 @@ test('every image the 3D scene loads is in the repository',()=>{
  assert.ok(used.includes('assets/fachada-letreiro.jpg'));
  for(const f of used)assert.ok(fs.existsSync(path.join(__dirname,'..',f)),f);
 });
-test('no street object sits exactly on the limit where the restaurant hides it, which would make it blink',()=>{
+test('no street object sits exactly on the limit of the corner opening, which would make it blink',async()=>{
+ const {END,TURN,STREET}=await import('../js/3d/corner.js');
  const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);
- const [,shops,others]=fs.readFileSync('js/3d/atmosphere.js','utf8').match(/uEnd \+ \(anchor\.x > 5\. \? ([\d.]+) : ([\d.]+)\)/).map(Number);
- // Lugares fixos em cada trecho de 48 m: lojas, vasos e postes. O restaurante fica 9 m depois da parada e a rua acaba 4,4 m antes dele.
- const places=[[shops,[4.8,14.4,24,33.6,43.2]],[others,[9.6,28.8,48,12,36]]],length=stage=>scope.Rules.prototype.stageLength.call({stage});
+ const source=fs.readFileSync('js/3d/atmosphere.js','utf8'),[,before]=source.match(/-END\.s - ([\d.]+)/).map(Number);
+ const [,curb,wire,tower,shop]=source.match(/3\.7 \? ([\d.]+) : anchor\.x < 3\.78 \? ([\d.]+) : anchor\.x > 15\. \? ([\d.]+) : ([\d.]+)/).map(Number);
+ // Lugares fixos em cada trecho de 48 m: lojas, vasos, postes, varais, meio-fio e fios.
+ const fixed=[4.8,14.4,24,33.6,43.2,9.6,28.8,48,12,36,14,38,...Array.from({length:24},(_,i)=>i*2+1)],length=stage=>scope.Rules.prototype.stageLength.call({stage});
  const stops=[1,3].map(stage=>length(stage)+30);
  for(let stage=0,at=0;stage<24;stage++){at+=length(stage)+30;if(stage%2)stops.push(at);}
- for(const stop of stops)for(const [limit,list] of places)for(const z of list){const gap=((z-(stop+4.6-limit))%48+48)%48;assert.ok(Math.min(gap,48-gap)>.02,`parada ${stop}, objeto em ${z}`);}
+ for(const stop of stops)for(const limit of [-END.s-before,curb,wire,tower,shop])for(const z of fixed){const gap=((z-(stop-TURN-STREET+END.s+limit))%48+48)%48;assert.ok(Math.min(gap,48-gap)>.005,`parada ${stop}, limite ${limit}, objeto em ${z}`);}
+});
+test('the way back turns a full corner after the last obstacle and stops on the side street',async()=>{
+ const {cornerAt,END,TURN,STREET}=await import('../js/3d/corner.js');
+ assert.ok(Math.abs(END.angle-Math.PI/2)<1e-9);assert.ok(Math.abs(END.x-END.s)<1e-6);
+ // As regras não criam obstáculos nos últimos 30 m da etapa, e a parada fica 30 m depois dela.
+ assert.ok(TURN+STREET<=60);assert.equal(cornerAt(0).angle,0);
+ for(let u=0;u<TURN+STREET;u+=.1){const a=cornerAt(u),b=cornerAt(u+.1);assert.ok(Math.abs(Math.hypot(b.x-a.x,b.s-a.s)-.1)<.002);assert.ok(b.angle>=a.angle&&b.angle-a.angle<.01);}
+ const stop=cornerAt(TURN+STREET);assert.equal(stop.s,END.s);assert.ok(Math.abs(stop.x-END.x-STREET)<1e-9);
 });

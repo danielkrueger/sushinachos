@@ -4,7 +4,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createSky, createLights, applyMood, turnSky, roadAt, shared, MOODS, SUN_LIGHT } from './atmosphere.js';
-import { CHUNK, createMaterials, createChunk, createSea, createHills, createObjects, createGate, createRestaurant } from './shore.js';
+import { CHUNK, createMaterials, createChunk, createSea, createHills, createObjects, createGate, createRestaurant, createCorner } from './shore.js';
+import { cornerAt, END, TURN, STREET } from './corner.js';
 import { createMascot } from './mascot.js';
 import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
@@ -12,7 +13,8 @@ import { createHint } from './hints.js';
 import { createGlance } from './glance.js';
 import { createPace } from './pace.js';
 
-const LANE = 2.1, HOME = 9, STEADY = ['playing', 'arriving'];
+const LANE = 2.1, HOME = 9, HILL = 1.1, STEADY = ['playing', 'arriving'];
+const CROSSING = new THREE.Matrix4().makeTranslation(0, 0, -END.s), flip = new THREE.Matrix4();
 const QUALITY = {
     alta: { ratio: 2, shadow: 2048, bloom: true, samples: 4, chunks: 5 },
     media: { ratio: 1.5, shadow: 1024, samples: 2, chunks: 4 },
@@ -53,16 +55,20 @@ export async function createStage({ host, quality, onLost }) {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.2, 1200);
 
     const paintSky = createSky(renderer, scene), lights = createLights(scene), sun = lights.sun, hills = createHills(scene), glare = createGlare(scene);
-    createSea(scene); shared.uHill.value = 1.1; // acima disso o topo da ladeira começa a esconder os buracos da pista
+    const sea = createSea(scene); shared.uHill.value = HILL; // acima disso o topo da ladeira começa a esconder os buracos da pista
     const fine = level === 'alta', materials = createMaterials(); await breathe();
     const objects = createObjects(materials, fine), chunks = [];
     for (let i = 0; i < QUALITY[level].chunks; i++) { await breathe(); chunks.push(createChunk(materials, i, fine)); }
     await breathe();
     // Etapas pares terminam na casa da família; ímpares, no restaurante.
     const gates = [createGate(materials), createRestaurant(materials)], finishes = gates.map(g => g.root);
+    await breathe();
+    // A avenida e a transversal giram em volta do mascote, que continua sempre correndo para -Z.
+    const avenue = new THREE.Group(), street = new THREE.Group(); avenue.add(...chunks); street.add(createCorner(materials, fine), finishes[1]); finishes[1].position.z = -HOME;
+    for (const g of [avenue, street]) g.matrixAutoUpdate = false;
     const effects = createEffects(scene), rain = createRain(scene);
     const mascot = createMascot(), runner = new THREE.Group(), shade = contactShadow();
-    runner.add(mascot.root); scene.add(...chunks, ...Object.values(objects).map(o => o.group), ...finishes, runner, shade);
+    runner.add(mascot.root); scene.add(avenue, street, ...Object.values(objects).map(o => o.group), finishes[0], runner, shade);
 
     // ---- Qualidade ----
     let composer = null, rays = null, mood = MOODS[0], width = 1, height = 1;
@@ -124,17 +130,31 @@ export async function createStage({ host, quality, onLost }) {
     const matrix = new THREE.Matrix4(), spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), big = new THREE.Vector3(1.3, 1.3, 1.3);
     const right = new THREE.Vector3(), over = new THREE.Vector3();
 
+    // Onde fica quem andou u metros desde o começo da curva, visto da avenida.
+    const poseAt = (matrix, u) => { const p = cornerAt(u); return matrix.makeRotationY(-p.angle).setPosition(p.x, 0, -p.s); };
+    const streetPose = poseAt(new THREE.Matrix4(), TURN + STREET), cornerStart = new THREE.Matrix4();
+    let bend = { angle: 0, pull: 0 };
     function placeWorld(facing) {
-        const d = rules.distance, finish = finishes[rules.stage % 2], first = Math.floor((d - 8) / CHUNK) - (facing ? 1 : 0), n = chunks.length, shown = Math.min(n, QUALITY[level].chunks);
+        const home = rules.stage % 2 === 1, start = home ? rules.stopAt() - TURN - STREET : Infinity, u = rules.distance - start;
+        bend = cornerAt(u > 0 ? u : 0);
+        const d = Math.min(rules.distance, start), finish = finishes[rules.stage % 2], first = Math.floor((d - 8) / CHUNK) - (facing ? 1 : 0), n = chunks.length, shown = Math.min(n, QUALITY[level].chunks);
         chunks.forEach(c => { c.visible = false; });
         for (let w = first; w < first + shown; w++) { const c = chunks[((w % n) + n) % n]; c.visible = true; c.position.z = d - w * CHUNK; }
-        const road = roadAt(d); shared.uTravel.value = d; shared.uCurve.value = road.curve; turnSky(road.turn + sunSide, scene, sun, hills);
-        // O portal fica 9 m antes da parada; o restaurante, 9 m depois, fechando a rua.
-        const home = rules.stage % 2 === 1; finish.position.z = d - rules.stopAt() + (home ? -HOME : 9); shared.uEnd.value = home ? finish.position.z + 4.4 : -1e4;
-        if (finish.position.z > -60) gates[rules.stage % 2].cheer(time); for (const f of finishes) f.visible = f === finish && f.position.z > -shared.uFar.value;
+        
+        // A avenida fica reta e plana bem antes da esquina, para tudo se encaixar.
+        const road = roadAt(d), loose = home ? smoothstep(-u, 150, 310) : 1; shared.uTravel.value = d; shared.uCurve.value = road.curve * loose; shared.uHill.value = HILL * loose;
+        turnSky(road.turn + sunSide, scene, sun, hills); sea.uSun.value.copy(shared.uSun.value); sea.uTurn.value.copy(shared.uTurn.value); sea.uTravel.value = d;
+        if (bend.angle) turnSky(road.turn + sunSide - bend.angle, scene, sun, hills);
+        poseAt(avenue.matrix, Math.max(0, u)).invert(); avenue.matrixWorldNeedsUpdate = true; sea.group.matrix.copy(avenue.matrix); sea.group.matrixWorldNeedsUpdate = true;
+        cornerStart.makeTranslation(0, 0, home ? Math.min(0, u) : -1e5).premultiply(avenue.matrix);
+        street.matrix.multiplyMatrices(cornerStart, streetPose); street.matrixWorldNeedsUpdate = true; street.visible = home && -u < shared.uFar.value + 20;
+        shared.uStreet.value.multiplyMatrices(cornerStart, CROSSING).invert();
+        // O portal fica 9 m antes da parada; o restaurante, 9 m depois, fechando a transversal.
+        const left = rules.stopAt() - rules.distance; if (!home) finish.position.z = 9 - left;
+        if (left < 70) gates[rules.stage % 2].cheer(time); for (const f of finishes) f.visible = f === finish && left < shared.uFar.value;
         // Prende a sombra à grade do mapa para a borda não tremer com a pista andando.
         const texel = 52 / sun.shadow.mapSize.x; right.crossVectors(up, SUN_LIGHT).normalize(); over.crossVectors(SUN_LIGHT, right);
-        const move = d % 8, snap = v => (((v * move) % texel) + texel) % texel;
+        const move = rules.distance % 8, snap = v => (((v * move) % texel) + texel) % texel;
         sun.target.position.set(0, 0, -14).addScaledVector(right, snap(right.z)).addScaledVector(over, snap(over.z));
         sun.position.copy(SUN_LIGHT).multiplyScalar(60).add(sun.target.position);
 
@@ -190,13 +210,13 @@ export async function createStage({ host, quality, onLost }) {
         // Em pé, a câmera abre um pouco para o lado do mar.
         // A mira passa sempre pelo mascote, para ele não sair do quadro no meio do giro.
         const ahead = 7 * k * k * k, open = k * k * k;
-        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? low ? 0.35 : 1.75 : low ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
-        camera.rotateZ(curve * (calm ? 0 : 22));
+        camera.lookAt(look * lerp(1, 0.86, k) + (curve * 260 + bend.pull * 1.8) * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? low ? 0.35 : 1.75 : low ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
+        camera.rotateZ((curve * 22 + bend.pull * 0.05) * (calm ? 0 : 1));
         camera.fov = lerp(home ? low ? 64 : 44 : low ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
         // Com o cartão à direita, o mascote abre espaço para ele no tutorial e na entrega.
         const wide = camera.aspect; camera.setViewOffset(wide, 1, aside && wide > 1 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-        glare.update(camera);
+        glare.update(camera); sea.uEye.value.copy(camera.position).applyMatrix4(flip.copy(sea.group.matrix).invert());
     }
 
     const bar = $('.r3-progress i'), toast = $('.r3-toast'), stage = $('.r3-stage'), fade = $('.r3-fade');
@@ -240,7 +260,7 @@ export async function createStage({ host, quality, onLost }) {
     setMood(mood); applyQuality(level); resize(host.clientWidth || 2, host.clientHeight || 2);
     // Compila tudo antes de abrir, para o primeiro obstáculo não engasgar.
     rules = new RunnerRules(1, 1, () => {}); rules.intro = true;
-    placeWorld(true); animate(0.016); finishes.forEach(f => { f.visible = true; }); rain.mesh.visible = true;
+    placeWorld(true); animate(0.016); finishes.forEach(f => { f.visible = true; }); street.visible = true; rain.mesh.visible = true;
     for (const o of Object.values(objects)) { o.begin(); o.put(matrix.makeTranslation(0, -60, -20)); o.end(); }
     effects.update(0.016, 1, 0, 0, true); paint(0.016);
     effects.update(3, 0, 0, 0, false); rain.mesh.visible = false; rules = null;

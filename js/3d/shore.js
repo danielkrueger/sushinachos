@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as tex from './textures.js';
-import { worldMaterial, shared, BEND, FOG } from './atmosphere.js';
+import { worldMaterial, openingDepth, shared, BEND, FOG } from './atmosphere.js';
+import { cornerAt, END, TURN, STREET } from './corner.js';
 
 export const CHUNK = 48;
 
@@ -40,7 +41,8 @@ export function createMaterials() {
 
 // Junta todas as peças do mesmo material numa malha só: poucas chamadas de desenho no celular.
 export class Batch {
-    constructor(fine = true) { this.parts = new Map(); this.fine = fine; this.anchor = null; }
+    // street: peças da avenida, que somem no vão da esquina (ver OPENING em atmosphere.js).
+    constructor(fine = true, street = false) { this.parts = new Map(); this.fine = fine; this.street = street; this.anchor = null; }
     // Tudo o que paint juntar conta como um objeto só, plantado em x, z.
     at(x, z, paint) { this.anchor = [x, z]; paint(); this.anchor = null; }
     add(material, geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
@@ -50,7 +52,7 @@ export class Batch {
         const count = g.attributes.position.count, c = new THREE.Color(color), colors = new Float32Array(count * 3);
         for (let i = 0; i < count; i++) { colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
         g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-        g.computeBoundingBox(); const box = g.boundingBox, [ax, az] = this.anchor || [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], anchors = new Float32Array(count * 2);
+        g.computeBoundingBox(); const box = g.boundingBox, [ax, az] = !this.street ? [0, 0] : this.anchor || [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], anchors = new Float32Array(count * 2);
         for (let i = 0; i < count; i++) { anchors[i * 2] = ax; anchors[i * 2 + 1] = az; }
         g.setAttribute('anchor', new THREE.BufferAttribute(anchors, 2));
         if (material === 'wall') worldUV(g, 0.28);
@@ -81,11 +83,12 @@ export class Batch {
         };
     }
     build(materials) {
-        const group = new THREE.Group();
+        const group = new THREE.Group(), depth = this.street && openingDepth();
         for (const [name, list] of this.parts) {
             const m = new THREE.Mesh(mergeGeometries(list), materials[name]);
             m.frustumCulled = false; m.receiveShadow = !['glow', 'hazard'].includes(name);
             m.castShadow = !['road', 'walk', 'sand', 'deck', 'paint', 'glow', 'hazard'].includes(name);
+            if (this.street && m.castShadow) m.customDepthMaterial = depth;
             group.add(m); list.forEach(g => g.dispose());
         }
         return group;
@@ -111,7 +114,7 @@ function floor(batch, material, color, x1, x2, y1, y2, length, uvWidth, uvLength
         if (turn) uv.setXY(i, x / uvWidth, v * length / uvLength); else uv.setXY(i, x / uvWidth, v * length / uvLength);
     }
     g.computeVertexNormals();
-    batch.add(material, g, color);
+    batch.at(-50, 0, () => batch.add(material, g, color)); // o piso não some inteiro na esquina: é recortado
 }
 
 function signPlane(row, w, h) {
@@ -198,7 +201,7 @@ function wiring(b, length, span) {
         const z1 = -i * step, y1 = y - sag(z1), y2 = y - sag(z1 - step);
         // Cada pedaço conta junto com o próximo poste: sem ele, o fio some inteiro em vez de ficar solto no ar.
         const pole = -span / 2 - span * Math.ceil((step / 2 - z1 - span / 2) / span);
-        b.at(x, pole, () => b.box('matte', '#2a2528', 0.025, 0.025, Math.hypot(step, y2 - y1), x + dx, (y1 + y2) / 2, z1 - step / 2, Math.atan2(y2 - y1, step), 0, 0));
+        b.at(3.75, pole, () => b.box('matte', '#2a2528', 0.025, 0.025, Math.hypot(step, y2 - y1), x + dx, (y1 + y2) / 2, z1 - step / 2, Math.atan2(y2 - y1, step), 0, 0));
     }
 }
 
@@ -345,7 +348,7 @@ function parasol(b, x, z, i) {
 }
 
 export function createChunk(materials, number, fine) {
-    const variant = number + 6, b = new Batch(fine), rand = tex.random(900 + variant * 17), L = CHUNK;
+    const variant = number + 6, b = new Batch(fine, true), rand = tex.random(900 + variant * 17), L = CHUNK;
     // ---- Pisos ----
     floor(b, 'road', '#ffffff', -3.4, 3.4, 0, 0, L, 4, 4);
     floor(b, 'walk', '#ffffff', 3.62, 6.9, 0.14, 0.14, L, 3.3, 3.2);
@@ -393,22 +396,23 @@ export function createChunk(materials, number, fine) {
     wiring(b, L, 24);
     tower(b, 21, -12 - rand() * 6, 9 + number % 3, ['#8fb0d8', '#d9b48c', '#9cc4bd'][number % 3]);
     if (number % 2 === 0) tower(b, 24, -36, 7 + number, '#c9d3dc');
-    // O varal some bem antes do restaurante, para não tapar o letreiro.
-    for (const z of [-14, -38]) b.at(0, z - 30, () => papelPicado(b, z));
+    for (const z of [-14, -38]) b.at(5, z, () => papelPicado(b, z));
     return b.build(materials);
 }
 
 // ---- Mar, espuma e morros: uma vez só, não se repetem ----
 export function createSea(scene) {
-    const uniforms = { ...shared, uWaves: { value: tex.waves() } };
+    // O mar gira junto com a avenida na esquina do restaurante: as contas dele são no espaço da avenida, com câmera, sol e avanço próprios.
+    const own = { uEye: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uTurn: { value: new THREE.Vector2(1, 0) }, uTravel: { value: 0 } };
+    const uniforms = { ...shared, ...own, uWaves: { value: tex.waves() } }, group = new THREE.Group();
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(1500, 900, 1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
         uniforms,
-        vertexShader: 'varying vec3 vWorld; void main() { vec4 p = modelMatrix * vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+        vertexShader: 'varying vec3 vWorld; void main() { vWorld = position + vec3(-500., -.72, -380.); gl_Position = projectionMatrix * modelViewMatrix * vec4(vWorld, 1.); }',
         fragmentShader: `${FOG}
-            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar, uDeep; uniform vec3 uPath, uGlint, uFoam; varying vec3 vWorld;
+            uniform vec3 uEye; uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar, uDeep; uniform vec3 uPath, uGlint, uFoam; varying vec3 vWorld;
             void main() {
                 vec2 p = vec2(vWorld.x, vWorld.z - uTravel);
-                vec3 ray = vWorld - cameraPosition; float d = length(ray); vec3 view = ray / d;
+                vec3 ray = vWorld - uEye; float d = length(ray); vec3 view = ray / d;
                 vec3 a = texture2D(uWaves, p * .045 + uTime * vec2(.012, .02)).xyz * 2. - 1.;
                 vec3 b = texture2D(uWaves, p * .13 - uTime * vec2(.03, .012)).xyz * 2. - 1.;
                 vec3 c = texture2D(uWaves, p * .011 + uTime * .004).xyz * 2. - 1.;
@@ -445,17 +449,17 @@ export function createSea(scene) {
                 #include <colorspace_fragment>
             }`
     }));
-    sea.position.set(-500, -0.72, -380); sea.frustumCulled = false; scene.add(sea);
+    sea.frustumCulled = false; group.add(sea); scene.add(group);
 
     const strip = new THREE.PlaneGeometry(1, 1, 24, 90), p = strip.attributes.position;
     for (let i = 0; i < p.count; i++) p.setXYZ(i, -22 + (p.getX(i) + 0.5) * 8, 0, 16 - (p.getY(i) + 0.5) * 290);
     const foam = new THREE.Mesh(strip, new THREE.ShaderMaterial({
         uniforms, transparent: true, depthWrite: false,
-        vertexShader: `${BEND} varying vec3 vRay; varying vec2 vShore;
+        vertexShader: `${BEND} uniform vec3 uEye; varying vec3 vRay; varying vec2 vShore;
             void main() {
                 vShore = vec2(position.x, position.z - uTravel);
                 vec4 p = vec4(position, 1.); p.y = position.x < -18.5 ? -.69 : mix(-1.0, -.36, (position.x + 18.5) / 5.3) + .05;
-                p.y = max(p.y, -.69); p = bendWorld(p); vRay = p.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * p;
+                p.y = max(p.y, -.69); p = bendWorld(p); vRay = p.xyz - uEye; gl_Position = projectionMatrix * modelViewMatrix * p;
             }`,
         fragmentShader: `${FOG} uniform sampler2D uWaves; uniform float uTime, uDeep; uniform vec3 uFoam; varying vec3 vRay; varying vec2 vShore;
             void main() {
@@ -474,7 +478,8 @@ export function createSea(scene) {
                 #include <colorspace_fragment>
             }`
     }));
-    foam.frustumCulled = false; foam.renderOrder = 2; scene.add(foam);
+    foam.frustumCulled = false; foam.renderOrder = 2; group.add(foam); group.matrixAutoUpdate = false;
+    return { group, ...own };
 }
 
 // Material do fundo: não acompanha a curva da pista e tem névoa própria, mais leve que a que esconde o fim da rua.
@@ -676,6 +681,62 @@ export function createGate(materials) {
     return { root, cheer: time => cheer(groups, time) };
 }
 const cheer = (groups, time) => groups.forEach((g, k) => { g.position.y = Math.abs(Math.sin(time * 6 + k * 1.6)) * 0.16; });
+
+// A esquina e a transversal do restaurante. Origem na parada, rua para -Z; +x é o lado de dentro da curva.
+export function createCorner(materials, fine) {
+    const b = new Batch(fine), far = new Batch(fine), rand = tex.random(4711), lawn = '#7da05a', root = new THREE.Group();
+    const local = (x, s) => [END.s - s, STREET + END.x - x]; // da avenida para cá
+    // Ponto a "side" metros à direita de quem anda no traçado.
+    const beside = (u, side) => { const p = cornerAt(u); return [...local(p.x + Math.cos(p.angle) * side, p.s - Math.sin(p.angle) * side), p.angle]; };
+    const arc = side => Array.from({ length: 31 }, (_, i) => beside(i / 30 * TURN, side).slice(0, 2));
+    const area = (material, color, points, y, scale) => {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)))), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * scale, uv.getY(i) * scale);
+        b.add(material, g, color, 0, y, 0, -Math.PI / 2);
+    };
+    const edge = STREET + END.x; // a linha do meio da avenida
+    // Pisos: asfalto com a boca arredondada, calçada por dentro da curva, calçada do outro lado e grama.
+    area('road', '#ffffff', [local(3.05, 0), ...arc(3.4), [3.4, -4.6], [-3.5, -4.6], [-3.5, edge - 3.05]], 0, 0.25);
+    area('wall', lawn, [...arc(6.8), [6.8, -11], [END.s, -11]], 0.05, 1);
+    b.add('wall', new THREE.PlaneGeometry(110, 70), lawn, 0, 0.03, -46, -Math.PI / 2);
+    const strip = (from, to, count, place) => {
+        const g = new THREE.PlaneGeometry(1, 1, 1, count), p = g.attributes.position, uv = g.attributes.uv;
+        for (let i = 0; i < p.count; i++) { const along = from + (0.5 - p.getY(i)) * (to - from), side = p.getX(i) < 0 ? 3.62 : 6.9, [x, z] = place(along, side); p.setXYZ(i, x, 0.14, z); uv.setXY(i, side / 3.3, along / 3.2); }
+        return g;
+    };
+    const near = strip(0, TURN + STREET + 4.6, 60, beside); near.computeVertexNormals(); flipDown(near); b.add('walk', near, '#ffffff');
+    const other = strip(0, edge - 3.5 + 4.6, 4, (along, side) => [-side, edge - 3.5 - along]); other.computeVertexNormals(); flipDown(other); b.add('walk', other, '#ffffff');
+    // Meio-fio e pintura.
+    const curb = (x, z, angle, i) => b.round('matte', i % 2 ? '#f6ead2' : '#e9dabd', 0.24, 0.24, 1, 0.05, x, 0.05, z, 0, angle, 0);
+    for (let i = 0, u = 0.5; u < TURN + STREET + 4.4; i++, u++) { const [x, z, a] = beside(u, 3.51); curb(x, z, Math.PI / 2 - a, i >> 1); }
+    for (let i = 0, z = edge - 4; z > -4.4; i++, z--) curb(-3.51, z, 0, i >> 1);
+    const stripe = (x, z, w, d, color, turn = 0) => b.add('paint', new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), color, x, 0.006, z, 0, turn);
+    for (let u = 2.5; u < TURN + STREET + 2; u += 4.8) for (const side of [-1.05, 1.05]) { const [x, z, a] = beside(u, side); stripe(x, z, 0.11, 2.2, '#fff1cc', Math.PI / 2 - a); }
+    for (let u = 0.5; u < TURN + STREET + 4; u++) { const [x, z, a] = beside(u, 3.16); stripe(x, z, 0.1, 1.04, '#ffc247', Math.PI / 2 - a); }
+    stripe(-3.16, (edge - 3.5 - 4.4) / 2, 0.1, edge - 3.5 + 4.4, '#ffc247');
+    // Lojas dos dois lados; as de lá são as mesmas, giradas meia volta.
+    building(b, rand, 23, 9.1, 9); building(b, rand, 13.4, 9.1, 16);
+    [37.2, 27.6, 18].forEach((z, i) => building(far, rand, -z, 9.1, [12, 20, 3][i]));
+    for (const y of [2, 5.15]) for (const x of [-8.4, -11.4]) windowUnit(b, rand, x, y, 41.75, 1, 1.35, 1, '#26304f');
+    const pot = (x, z) => { b.round('matte', '#b5603a', 0.8, 0.6, 0.8, 0.06, x, 0.42, z); bush(b, rand, x, 0.95, z, 0.52, '#ff6a8a'); bush(b, rand, x - 0.15, 0.84, z + 0.22, 0.34, '#ffc247'); };
+    pot(4.35, 18.2); pot(4.35, 8); pot(-4.35, 32.4); pot(-4.35, 22.8); pot(-4.35, 13);
+    // Pracinha no canto de dentro da curva.
+    for (const [u, side] of [[7, 9.4], [15, 10.2], [23, 9.4]]) { const [x, z] = beside(u, side); almond(b, rand, x, z); }
+    for (let i = 0; i < 12; i++) { const [x, z] = beside(2 + i * 2.3, 7.5); bush(b, rand, x, 0.2, z, 0.5, i % 2 ? '#ff6a8a' : '#ffc247', 0.8); }
+    // Fundo: verde ao lado do quintal e prédios por trás do restaurante.
+    for (let i = 0; i < 7; i++) bush(b, rand, -11.4 - rand() * 1.5, 0.2, 10 - i * 2.6, 0.9, i % 2 ? '#ff6a8a' : null, 0.8);
+    almond(b, rand, -13.5, 7); almond(b, rand, -13, -5);
+    tower(b, 15, -34, 9, '#d9b48c'); tower(b, -17, -30, 7, '#8fb0d8'); tower(b, -1, -52, 11, '#9cc4bd');
+    const turned = far.build(materials); turned.rotation.y = Math.PI;
+    root.add(b.build(materials), turned);
+    return root;
+}
+// Deixa a face de um piso virada para cima, qualquer que seja o sentido em que foi montado.
+function flipDown(g) {
+    if (g.attributes.normal.getY(0) > 0) return;
+    const i = g.index.array; for (let k = 0; k < i.length; k += 3) [i[k], i[k + 1]] = [i[k + 1], i[k]];
+    g.computeVertexNormals();
+}
 
 // Chegada na volta: a fachada do Sushinachos do Gravatá fecha o fim da rua, de frente para quem corre.
 // Medidas como se vê na tela (x para a direita, +z para a rua). As voltas são espelhadas no CSS, então o grupo é espelhado aqui.
