@@ -10,12 +10,13 @@ import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
 import { createHint } from './hints.js';
 import { createGlance } from './glance.js';
+import { createPace } from './pace.js';
 
-const LANE = 2.1, LEVELS = ['alta', 'media', 'baixa'], STEADY = ['playing', 'arriving'];
+const LANE = 2.1, STEADY = ['playing', 'arriving'];
 const QUALITY = {
     alta: { ratio: 2, shadow: 2048, bloom: true, samples: 4, chunks: 5 },
     media: { ratio: 1.5, shadow: 1024, samples: 2, chunks: 4 },
-    baixa: { ratio: 1, shadow: 0, chunks: 3 }
+    baixa: { ratio: 1, shadow: 0, chunks: 4 } // com menos trechos a névoa chega perto demais e a rua parece acabar
 };
 const { lerp, smoothstep, damp } = THREE.MathUtils;
 
@@ -93,14 +94,15 @@ export async function createStage({ host, quality, onLost }) {
         hills.children[0].visible = side > 0; hills.children[1].visible = side < 0;
         for (const m of [materials.sign, materials.coin]) for (const t of new Set([m.map, m.emissiveMap])) if (t) { t.repeat.x = side; t.offset.x = side < 0 ? 1 : 0; }
     }
-    const watch = { time: -1.5, frames: 0, last: 0 };
+    const pace = createPace(first), watch = { time: -1.5, frames: 0, last: 0 };
+    function change(next) { if (next) { applyQuality(next); watch.time = -1.5; watch.frames = 0; } }
     function watchFrames() {
         const now = performance.now(), real = (now - watch.last) / 1000; watch.last = now;
         if (fixed || real > 0.5) return;
         watch.time += real; if (watch.time > 0) watch.frames++;
         if (watch.time < 2) return;
         const fps = watch.frames / watch.time; watch.frames = 0; watch.time = 0;
-        if (level !== 'baixa' && fps < 48) { applyQuality(LEVELS[LEVELS.indexOf(level) + 1]); watch.time = -1.5; }
+        change(pace.measure(fps));
     }
 
     // ---- Partida em cena ----
@@ -213,6 +215,7 @@ export async function createStage({ host, quality, onLost }) {
             if (shown >= 0) { fade.classList.remove('go'); void fade.offsetWidth; fade.classList.add('go'); }
             shown = rules.stage; const wanted = MOODS[shown % MOODS.length]; if (wanted !== mood) setMood(wanted);
             setSide(shown % 2 ? -1 : 1);
+            if (!fixed) change(pace.better());
         }
         time += dt; shared.uTime.value = calm ? 1 : time;
         placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); drawHint(); canvas.classList.add('on');

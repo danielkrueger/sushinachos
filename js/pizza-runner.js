@@ -1,5 +1,7 @@
 // Runner rules: lanes, jump, slide, turbo, pepper, coins, obstacles and collision in world space. No canvas here;
 // the 3D scene (js/3d/game.js) draws from this state.
+// Rows are laid this many meters before the distance where they used to appear (75 m), so the 3D scene never shows them popping in.
+const RUNNER_LOOKAHEAD=110;
 class RunnerRules {
     constructor(w, h, onGameOver) {
         this.w=w; this.h=h; this.onGameOver=onGameOver; this.start();
@@ -9,7 +11,7 @@ class RunnerRules {
         this.turboTime=0; this.turboCooldown=0; this.pepperTime=0; this.plantPepper();
         this.targetLane=1; this.lane=1; this.jump=0; this.jumpVelocity=0; this.slide=0;
         this.sectionIndex=0; this.easySectionsLeft=2; this.lastChallenge=null; this.lastActionSequence=null;
-        this.state='playing'; this.objects=[]; this.spawnTimer=1.5; this.arrivalTime=0; this.arrivalDecel=0;
+        this.state='playing'; this.objects=[]; this.spawnTimer=1.5-RUNNER_LOOKAHEAD/19; this.arrivalTime=0; this.arrivalDecel=0;
         this.touch=null; this.crashTime=0; this.damageProgress=0; this.damageDirection=1; this.impactTime=0; this.hitObject=null; this.message='Bora entregar esses pedidos!'; this.messageTime=3;
     }
     nextStage() {
@@ -17,7 +19,7 @@ class RunnerRules {
         // Meters braked into the destination are not scored; speed keeps growing from total distance.
         this.coasted+=this.distance-this.stageStart-this.stageLength();
         this.stage++;this.stageStart=this.distance;this.objects=[];this.arrivalTime=0;
-        this.sectionIndex=0;this.easySectionsLeft=Math.max(1,2-this.stage);this.spawnTimer=1.5;
+        this.sectionIndex=0;this.easySectionsLeft=Math.max(1,2-this.stage);this.spawnTimer=1.5-RUNNER_LOOKAHEAD/19;
         this.jump=0;this.jumpVelocity=0;this.slide=0;this.turboTime=0;this.turboCooldown=0;this.pepperTime=0;this.plantPepper();
         this.state='playing';this.message=this.destinationKind()==='family'?'Nova entrega!':'Bora voltar pro Sushinachos!';this.messageTime=2;
     }
@@ -67,16 +69,16 @@ class RunnerRules {
         this.message='TURBO!'; this.messageTime=.9;
         return true;
     }
-    spawnRow() {
+    spawnRow(at=75) {
         const pick=values=>values[Math.floor(Math.random()*values.length)];
         const add=(lane,z,kind)=>{if(this.distance+z<this.stageStart+this.stageLength()-30)this.objects.push({lane,z,kind,checked:false});};
         this.sectionIndex++;
         if(this.easySectionsLeft>0) {
             this.easySectionsLeft--;
             const lane=pick([0,1,2]), safe=pick([0,1,2].filter(n=>n!==lane));
-            add(lane,75,pick(['van','barrier','arch','hole','cactus']));
-            for(let i=0;i<5;i++) add(safe,81+i*3,'coin');
-            if(this.distance>=this.pepperAt) {add(safe,99,'pepper');this.pepperAt=Infinity;}
+            add(lane,at,pick(['van','barrier','arch','hole','cactus']));
+            for(let i=0;i<5;i++) add(safe,at+6+i*3,'coin');
+            if(this.distance+at-75>=this.pepperAt) {add(safe,at+24,'pepper');this.pepperAt=Infinity;}
             this.spawnTimer=(52+Math.random()*20)/19;
             return;
         }
@@ -89,7 +91,7 @@ class RunnerRules {
         const sequence=pattern==='mixed'?pick(rhythms.filter(r=>r!==this.lastActionSequence)):null;
         if(sequence) this.lastActionSequence=sequence;
         const count=sequence?sequence.length:pick([3,4,5,6])+Math.min(2,this.stage);
-        let safe=pick([0,1,2]), z=75;
+        let safe=pick([0,1,2]), z=at;
         for(let row=0;row<count;row++) {
             // Only adjacent lane changes; 48 m allows action recovery even during turbo.
             if(row) {z+=48+Math.random()*16;safe=pick([safe-1,safe,safe+1].filter(n=>n>=0&&n<=2));}
@@ -98,7 +100,7 @@ class RunnerRules {
             if(action) add(safe,z,action==='barrier'&&Math.random()<.35?'hole':action);
             for(let i=0;i<3;i++) add(safe,z+9+i*3,'coin');
         }
-        this.spawnTimer=(z-75+65+Math.random()*25)/19;
+        this.spawnTimer=(z-at+65+Math.random()*25)/19;
     }
 
     update(dt) {
@@ -112,7 +114,7 @@ class RunnerRules {
         this.speed=Math.min(50,this.cruiseSpeed()*(this.pepperTime>0?1.6:this.turboTime>0?1.5:1));const step=this.speed*dt;this.distance+=step;
         this.physics(dt,15);
         this.spawnTimer-=step/19;
-        if(this.spawnTimer<=0){this.spawnRow();}
+        while(this.spawnTimer<=0) {const late=this.spawnTimer;this.spawnRow(75+RUNNER_LOOKAHEAD+late*19);this.spawnTimer+=late;}
         for(const o of this.objects) {
             const oldZ=o.z;o.z-=step;
             if(!o.checked && oldZ>=0 && o.z<=0) {

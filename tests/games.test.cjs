@@ -182,3 +182,12 @@ test('pepper is faster than the turbo, keeps the speed cap, gives no points and 
  const fast=game('runner');fast.distance=fast.stageStart=6000;fast.spawnTimer=99;fast.pepperTime=4;fast.update(.01);assert.equal(fast.speed,50);
  g.pepperTime=4;g.distance=g.stageStart+g.stageLength()-.1;g.update(.02);assert.equal(g.pepperTime,0);
 });
+test('obstacles enter far away, never inside the visible road, and the first one is where it always was',()=>{
+ for(let n=0;n<30;n++){
+  const g=game('runner');g.update(1/60);const first=Math.min(...g.objects.map(o=>o.z));assert.ok(first>100&&first<105,`${first}`);
+  const known=new Map(g.objects.map(o=>[o,g.distance+o.z]));
+  for(let t=0;t<40;t+=1/30){g.objects.forEach(o=>{o.checked=true;});g.update(1/30);for(const o of g.objects)if(!known.has(o)){known.set(o,g.distance+o.z);assert.ok(o.z>=182,`${o.kind} ${o.z}`);}}
+  const gaps=[...known].filter(([o])=>!['coin','pepper'].includes(o.kind)).map(([,place])=>place).sort((a,b)=>a-b);
+  for(let i=1;i<gaps.length;i++)assert.ok(gaps[i]-gaps[i-1]>=47||gaps[i]-gaps[i-1]<.001,`${gaps[i]-gaps[i-1]}`);
+ }
+});

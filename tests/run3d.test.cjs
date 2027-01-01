@@ -93,3 +93,11 @@ test('every 3D module has the same version in the import map, so the browser cac
  for(const file of own.map(f=>path.basename(f)).filter(f=>f!=='boot.js')){const [target,version]=(imports[`./js/3d/${file}`]||'').split('?v=');assert.equal(target,`./js/3d/${file}`);versions.add(version);}
  assert.equal(versions.size,1);assert.ok([...versions][0]);
 });
+test('quality drops only when slowness lasts, and each lost level is tried again once',async()=>{
+ const {createPace}=await import('../js/3d/pace.js');const p=createPace('alta');
+ assert.equal(p.better(),null);assert.equal(p.measure(40),null);assert.equal(p.measure(60),null);assert.equal(p.measure(40),null);assert.equal(p.measure(40),'media');
+ assert.equal(p.measure(20),'baixa');assert.equal(p.measure(10),null);
+ assert.equal(p.better(),'media');assert.equal(p.better(),'alta');assert.equal(p.better(),null);
+ assert.equal(p.measure(20),'media');assert.equal(p.better(),null);
+ const phone=createPace('media');assert.equal(phone.better(),null);assert.equal(phone.measure(25),'baixa');assert.equal(phone.better(),'media');
+});
