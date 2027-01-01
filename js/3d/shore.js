@@ -26,6 +26,7 @@ export function createMaterials() {
         metal: std({ roughness: 0.28, metalness: 0.85, vertexColors: true }),
         glass: std({ color: '#5f7c8c', roughness: 0.07, metalness: 0.75, envMapIntensity: 1.5 }),
         paint: std({ roughness: 0.6, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+        hazard: worldMaterial(new THREE.MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })),
         glow: std({ vertexColors: true, roughness: 0.6, emissive: '#ff8a30', emissiveIntensity: 0.75 }),
         shop: std({ map: shop, emissiveMap: shop, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.16 }),
         leaf: std({ map: leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, vertexColors: true }),
@@ -75,8 +76,8 @@ export class Batch {
         const group = new THREE.Group();
         for (const [name, list] of this.parts) {
             const m = new THREE.Mesh(mergeGeometries(list), materials[name]);
-            m.frustumCulled = false; m.receiveShadow = name !== 'glow';
-            m.castShadow = !['road', 'walk', 'sand', 'deck', 'paint', 'glow'].includes(name);
+            m.frustumCulled = false; m.receiveShadow = !['glow', 'hazard'].includes(name);
+            m.castShadow = !['road', 'walk', 'sand', 'deck', 'paint', 'glow', 'hazard'].includes(name);
             group.add(m); list.forEach(g => g.dispose());
         }
         return group;
@@ -468,13 +469,28 @@ export function createObjects(materials, fine) {
             for (const s of [-1, 1]) b.box('matte', c, 0.07, 0.25, 0.012, ax + s * 0.075, 1.84, z + 0.042, 0, 0, s * -0.75);
         }
     };
-    // Buraco: miolo escuro, asfalto quebrado na borda e cones pequenos de aviso. Pular.
+    // Buraco: pular. Borda clara e faixas de aviso com cor própria (hazard), para aparecer até na sombra entre dois food trucks.
     const hole = () => {
         const rim = [[-.95, .1], [-.64, .04], [-.42, -.13], [-.05, .03], [.2, -.08], [.48, .12], [.87, .03], [.78, .4], [1, .66], [.78, .88], [.9, 1.25], [.56, 1.39], [.3, 1.28], [0, 1.54], [-.24, 1.33], [-.64, 1.45], [-.82, 1.12], [-1, .93], [-.82, .58]];
-        const flat = (scale, color, y) => { const shape = new THREE.Shape(rim.map(([px, pz]) => new THREE.Vector2(px * scale, (pz - 0.7) * scale))); b.add('paint', new THREE.ShapeGeometry(shape), color, x, y, z - 0.7, -Math.PI / 2); };
-        flat(1.1, '#8d8582', 0.012); flat(1, '#2a2226', 0.018); flat(0.84, '#070509', 0.024);
-        rim.forEach(([px, pz], i) => b.add('matte', new THREE.DodecahedronGeometry(0.09 + (i % 3) * 0.035), i % 2 ? '#6b6468' : '#544d54', x + px * 1.04, 0.02, z - pz, i, i * 2, 0, 1.2, 0.6, 1));
-        for (const s of [-1, 1]) { b.add('gloss', new THREE.ConeGeometry(0.12, 0.42, 14), '#ff6a1f', x + s * 0.93, 0.23, z + 0.12); b.add('matte', new THREE.CylinderGeometry(0.062, 0.082, 0.08, 14), '#fff6e4', x + s * 0.93, 0.25, z + 0.12); b.box('matte', '#ff6a1f', 0.3, 0.03, 0.3, x + s * 0.93, 0.02, z + 0.12); }
+        const flat = (material, wide, deep, color, y) => {
+            // Encolhe em direção à borda de perto: sobra parede à mostra no fundo, e o buraco parece fundo.
+            const shape = new THREE.Shape(rim.map(([px, pz]) => new THREE.Vector2(px * wide, pz * deep + (1 - deep) * 0.1)));
+            b.add(material, new THREE.ShapeGeometry(shape), color, x, y, z, -Math.PI / 2);
+        };
+        flat('hazard', 1.06, 1.08, '#fff0cf', 0.012); flat('hazard', 0.94, 0.95, '#a8401f', 0.018); flat('hazard', 0.92, 0.82, '#4a160f', 0.024); flat('hazard', 0.9, 0.7, '#050203', 0.03);
+        rim.forEach(([px, pz], i) => b.add('matte', new THREE.DodecahedronGeometry(0.07 + (i % 3) * 0.02), i % 2 ? '#fff0d2' : '#d9b48c', x + px * 1.05, 0, z - pz * 1.08, i, i * 2, 0, 1.2, 0.6, 1));
+        // Faixa zebrada no chão, antes do buraco.
+        for (let k = 0; k < 8; k++) {
+            const sx = x - 0.98 + k * 0.245, stripe = new THREE.Shape([[0, 0], [0.245, 0], [0.245, 0.6], [0, 0.6]].map(([px, py]) => new THREE.Vector2(px, py)));
+            b.add('hazard', new THREE.ShapeGeometry(stripe), k % 2 ? '#1a1014' : '#ffc21a', sx, 0.014, z + 0.92, -Math.PI / 2);
+        }
+        // Balizas acesas nos cantos: o sinal alto que se vê de longe.
+        for (const s of [-1, 1]) for (const [pz, size] of [[0.24, 1], [-1.62, 0.9]]) {
+            const px = x + s * 0.94;
+            b.box('matte', '#2b1a1c', 0.24, 0.06, 0.24, px, 0.03, z + pz);
+            for (let k = 0; k < 4; k++) b.add('hazard', new THREE.CylinderGeometry(0.08, 0.08, 0.2 * size, 12), k % 2 ? '#1a1014' : '#ffd028', px, (0.16 + k * 0.2) * size, z + pz);
+            b.add('hazard', new THREE.SphereGeometry(0.16, 14, 10), '#fff07a', px, 0.98 * size, z + pz);
+        }
     };
     const pools = {};
     for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10]]) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
