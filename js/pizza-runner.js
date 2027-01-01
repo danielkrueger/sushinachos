@@ -69,11 +69,7 @@ class RunnerRules {
     destinationKind() {return this.stage%2?'pizzeria':'family';}
     // Even stages deliver to a family; odd stages return to the pizzeria to pick up the next order.
     stageTitle() {return this.destinationKind()==='family'?`ENTREGA ${Math.floor(this.stage/2)+1}`:'VOLTA AO RESTAURANTE';}
-    deliveryInfo() {
-        return this.destinationKind()==='family'
-            ?{title:'🍣 Entrega concluída!',text:'Os clientes receberam os combos de sushi e nachos quentinhos!',button:'Voltar pro Sushinachos →'}
-            :{title:'🌮 Pedido pronto!',text:'De volta ao Sushinachos: os próximos pedidos já estão no balcão.',button:'Levar o pedido →'};
-    }
+    deliveryTitle() {return this.destinationKind()==='family'?'🍣 Entrega concluída!':'🌮 Pedido pronto!';}
     updateScore() {this.score=this.coins+Math.floor((Math.min(this.distance,this.stageStart+this.stageLength())-this.coasted)/10)+this.deliveryBonus;}
     physics(dt,laneRate) {
         this.lane+=(this.targetLane-this.lane)*Math.min(1,dt*laneRate);
