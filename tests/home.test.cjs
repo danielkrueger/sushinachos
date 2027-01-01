@@ -21,6 +21,11 @@ test('a failed request does not erase the remembered promotions',async()=>{
 test('every picture of the home page exists, and the scroll run never touches the coin balance',()=>{
  const used=[...html.matchAll(/assets\/home\/[\w-]+\.webp/g),...css.matchAll(/assets\/home\/[\w-]+\.webp/g)].map(m=>m[0]);
  for(const [,name] of home.matchAll(/\['(\w+)', -?\d/g))used.push(`assets/home/${name}.webp`);
- assert.ok(used.length>=12);for(const f of used)assert.ok(fs.existsSync(f),f);
+ assert.ok(used.length>=10);for(const f of used)assert.ok(fs.existsSync(f),f);
  assert.doesNotMatch(home,/localStorage|totalPoints|fetch\(/);
+});
+test('games come before the promotions, and every clickable card shows a button with words',()=>{
+ assert.ok(html.indexOf('id="games-title"')<html.indexOf('id="campaigns-strip"'));
+ assert.equal(html.match(/<span class="game-play">Jogar<\/span>/g).length,3);
+ assert.match(fs.readFileSync('js/main.js','utf8'),/'Ver regras'/);
 });

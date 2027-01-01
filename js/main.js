@@ -988,6 +988,13 @@ const ChefJohnGames = (() => {
             card.appendChild(goal);
         }
 
+        if (!isChef) {
+            const rules = document.createElement('span');
+            rules.className = 'campaign-rules';
+            rules.textContent = 'Ver regras';
+            card.appendChild(rules);
+        }
+
         card.addEventListener('click', () => openCampaignModal(c.id));
         return card;
     }
