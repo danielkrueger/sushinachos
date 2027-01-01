@@ -641,7 +641,13 @@ function crowd(materials, list, chefs) {
         }
         if (look.fringe) for (const q of [-1, 0, 1]) put(new THREE.SphereGeometry(0.085, 10, 8), hair, q * 0.1, 1.76, 0.14, 1, 0.7, 0.8);
         if (look.cap) { put(new THREE.SphereGeometry(0.245, 18, 10, 0, Math.PI * 2, 0, 1.45), look.cap, 0, 1.67, 0); put(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16), look.cap, 0, 1.71, 0.2, 1, 1, 1.1); }
-        if (look.chain) put(new THREE.TorusGeometry(0.12, 0.014, 6, 18), look.chain, 0, 1.28, 0.2, 1, 1.1, 1);
+        if (look.chain) { // correntinha em U, encostada no peito, com uma cruz
+            for (let k = -8; k <= 8; k++) {
+                const t = k / 8, px = t * 0.13, py = 1.36 - (1 - t * t) * 0.17, r = 0.23 * w * Math.sqrt(1 - Math.pow(Math.max(0, py - 1.2) / 0.23, 2));
+                put(new THREE.SphereGeometry(0.014, 6, 5), look.chain, px, py, Math.sqrt(r * r - px * px) + 0.006);
+            }
+            put(new THREE.SphereGeometry(0.02, 8, 6), look.chain, 0, 1.135, 0.23 * w + 0.01, 0.6, 2.2, 0.6); put(new THREE.SphereGeometry(0.02, 8, 6), look.chain, 0, 1.15, 0.23 * w + 0.01, 1.6, 0.6, 0.6);
+        }
         if (look.dog) { // cachorrinho no colo
             put(new THREE.SphereGeometry(0.15, 12, 10), look.dog, 0, 1.12, 0.3, 1, 1, 0.9); put(new THREE.SphereGeometry(0.115, 12, 10), look.dog, 0.04, 1.3, 0.36);
             for (const q of [-1, 1]) { put(new THREE.ConeGeometry(0.04, 0.09, 8), look.dog, 0.04 + q * 0.07, 1.41, 0.35); put(new THREE.SphereGeometry(0.016, 6, 5), '#2b1a1c', 0.04 + q * 0.04, 1.32, 0.465); }
