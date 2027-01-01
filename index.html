@@ -9,7 +9,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌵</text></svg>">
-    <!-- Corrida 3D (/?3d=1): Three.js guardado no repositório, sem CDN nem build -->
+    <link rel="stylesheet" href="css/3d.css">
+    <!-- Corrida 3D: Three.js guardado no repositório, sem CDN nem build; só é baixado ao abrir a corrida -->
     <script type="importmap">{"imports":{"three":"./js/3d/vendor/three-0.185.0/three.module.min.js","three/addons/":"./js/3d/vendor/three-0.185.0/addons/"}}</script>
     <script src="js/3d/boot.js"></script>
 </head>
@@ -102,6 +103,9 @@
                 <img class="tutorial-logo" src="assets/logo-sushinachos.png?v=20260915-logo" alt="Sushinachos"><div id="tutorial-icon" class="tutorial-icon">🍣</div><span class="eyebrow">UM MINUTINHO ANTES DO PLAY</span>
                 <h2 id="tutorial-title">Como Jogar</h2>
                 <p id="tutorial-text">Instruções do jogo</p>
+                <div id="runner-graphics" class="runner-graphics hidden" role="group" aria-label="Gráficos da corrida">
+                    <button type="button" data-graphics="auto">Auto</button><button type="button" data-graphics="alta">Alta</button><button type="button" data-graphics="media">Média</button><button type="button" data-graphics="baixa">Baixa</button><button type="button" data-graphics="2d">2D</button>
+                </div>
                 <button class="overlay-btn primary" id="tutorial-start-btn">Bora jogar! →</button>
             </div>
         </div>

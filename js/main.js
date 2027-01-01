@@ -24,6 +24,10 @@ const ChefJohnGames = (() => {
     let quitTracked = false;       // game_quit is sent at most once per play
     let trackedDeliveryStage = -1; // runner stage already reported as runner_delivery
 
+    // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
+    let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas; null = corrida 2D
+    let runnerTicket = 0;          // descarta a espera de um cenário quando o jogador já saiu ou trocou de modo
+
     // ---- Campaigns state (window.ChefJohnCampaigns, backend may be absent) ----
     let campaignsData = null;        // last GET /api/campaigns response, or null when unavailable/empty
     let campaignsById = {};          // id -> campaign, from the last fetch
@@ -145,6 +149,8 @@ const ChefJohnGames = (() => {
         window.addEventListener('pagehide', () => trackQuit('close'));
 
         refreshCampaigns();
+        // Atalho direto para a corrida: /?3d=1
+        if (new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
     }
 
     // ============================================================
@@ -199,7 +205,8 @@ const ChefJohnGames = (() => {
     function resizeCanvas() {
         if (!screens.game) return;
         updateCanvasRect();
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        // Na corrida 3D este canvas só recebe os toques: fica sem pixels para não gastar memória.
+        const dpr = screens.game.classList.contains('is-3d') ? 0 : Math.min(window.devicePixelRatio || 1, 2);
         const rect = screens.game.getBoundingClientRect();
         canvas.width = rect.width * dpr;
         canvas.height = rect.height * dpr;
@@ -282,12 +289,20 @@ const ChefJohnGames = (() => {
         document.getElementById('retry-btn').addEventListener('click', retryGame);
         document.getElementById('menu-btn').addEventListener('click', quitToMenu);
         document.getElementById('tutorial-start-btn').addEventListener('click', () => {
+            if (!currentGame) return;
             document.getElementById('tutorial-overlay').classList.add('hidden');
             tutorial = false;
             track('tutorial_conclude', { game: currentGameType });
             resumeGame();
         });
         document.getElementById('register-invite-btn').addEventListener('click', () => openRegisterModal({ from: 'gameover' }));
+        document.getElementById('runner-graphics').addEventListener('click', e => {
+            const value = e.target.dataset?.graphics;
+            if (!value) return;
+            window.SushinachosRun3D.choose(value);
+            if (stage3d && value !== '2d' && !stage3d.setQuality(value)) { window.SushinachosRun3D.unload(stage3d); stage3d = null; }
+            prepareRunner();
+        });
     }
 
     function setupRewardsListeners() {
@@ -409,7 +424,50 @@ const ChefJohnGames = (() => {
         document.getElementById('tutorial-text').textContent = tut.text;
         document.getElementById('tutorial-overlay').classList.remove('hidden');
         document.getElementById('runner-controls').classList.toggle('hidden', gameType !== 'runner');
+        document.getElementById('runner-graphics').classList.toggle('hidden', gameType !== 'runner' || !window.SushinachosRun3D?.supported());
+        setStartButton(false);
+        if (gameType === 'runner') prepareRunner();
+        else actuallyStartGame();
+    }
+
+    function setStartButton(waiting) {
+        const button = document.getElementById('tutorial-start-btn');
+        button.disabled = waiting;
+        button.textContent = waiting ? 'Montando a orla…' : 'Bora jogar! →';
+    }
+
+    // A corrida abre em 3D quando o aparelho dá conta; o cenário é montado enquanto o tutorial está na tela.
+    async function prepareRunner() {
+        const run3d = window.SushinachosRun3D, ticket = ++runnerTicket;
+        document.querySelectorAll('[data-graphics]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.graphics === run3d?.choice())));
+        if (run3d?.wanted() && !stage3d) {
+            cancelAnimationFrame(animationFrameId);
+            if (currentGame) currentGame.destroy();
+            currentGame = null;
+            screens.game.classList.add('is-3d');
+            setStartButton(true);
+            const stage = await run3d.load(screens.game, dropStage3d);
+            setStartButton(false);
+            if (stage) stage3d = stage;
+            if (ticket !== runnerTicket || !tutorial || currentGameType !== 'runner') return;
+        }
         actuallyStartGame();
+    }
+
+    // O navegador tirou o WebGL ou o desenho falhou: a mesma partida continua em 2D, pausada se estava correndo.
+    function dropStage3d() {
+        const old = currentGame;
+        stage3d = null;
+        if (!old?.stage3d) return;
+        const size = getCanvasLogicalSize();
+        const flat = new PizzaRunnerGame(canvas, size.width, size.height, handleGameOver);
+        flat.start();
+        for (const key of Object.keys(new RunnerRules(1, 1, null))) if (!['w', 'h', 'onGameOver'].includes(key)) flat[key] = old[key];
+        old.destroy();
+        currentGame = flat;
+        screens.game.classList.remove('is-3d');
+        resizeCanvas();
+        if (!finished && !tutorial && !isPaused) pauseGame();
     }
 
     function actuallyStartGame() {
@@ -424,10 +482,12 @@ const ChefJohnGames = (() => {
         if (window.ChefJohnRanking) {
             window.ChefJohnRanking.createSession().then(token => { apiSession = token; });
         }
+        const in3d = currentGameType === 'runner' && stage3d && window.SushinachosRun3D.wanted();
+        screens.game.classList.toggle('is-3d', Boolean(in3d));
         resizeCanvas();
         const size = getCanvasLogicalSize();
         const Game = { catcher: PizzaCatcherGame, runner: PizzaRunnerGame, ninja: PizzaNinjaGame }[currentGameType];
-        currentGame = new Game(canvas, size.width, size.height, handleGameOver);
+        currentGame = in3d ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
         currentGame.start();
         finished = false;
         isPaused = tutorial;
@@ -436,6 +496,14 @@ const ChefJohnGames = (() => {
         currentGame.render();
         lastTime = performance.now();
         if (!tutorial) animationFrameId = requestAnimationFrame(gameLoop);
+        else if (currentGame.preview) animationFrameId = requestAnimationFrame(previewLoop);
+    }
+
+    function previewLoop(timestamp) {
+        if (!tutorial || !currentGame?.preview) return;
+        animationFrameId = requestAnimationFrame(previewLoop);
+        currentGame.preview(Math.max(0, Math.min((timestamp - lastTime) / 1000, 0.05)));
+        lastTime = timestamp;
     }
 
     function gameLoop(timestamp) {

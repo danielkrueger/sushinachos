@@ -234,11 +234,11 @@ export function frond() {
     }, { repeat: false });
 }
 
-export const SIGNS = ['SUSHINACHOS', 'TAQUERIA', 'TEMAKERIA', 'PALETAS', 'RAMEN BAR', 'CANTINA', 'PRAIA DO GRAVATÁ', 'SUSHI'];
+export const SIGNS = ['SUSHINACHOS', 'TAQUERIA', 'TEMAKERIA', 'PALETAS', 'RAMEN BAR', 'CANTINA', 'PRAIA DO GRAVATÁ', 'SUSHI', 'OBRIGADO, NACHO!'];
 export function signs() {
     const colors = [['#c8352b', '#fff1cf'], ['#1f6f62', '#ffe2a0'], ['#26304f', '#ffd9c0'], ['#e0537a', '#fff4e0'],
-        ['#3a221d', '#ffb648'], ['#e08a22', '#fff6df'], ['#1b6b7d', '#fff6df'], ['#fff1cf', '#c8352b']];
-    return draw(1024, 1024, (c, w, h) => {
+        ['#3a221d', '#ffb648'], ['#e08a22', '#fff6df'], ['#1b6b7d', '#fff6df'], ['#fff1cf', '#c8352b'], ['#c8352b', '#fff1cf']];
+    return draw(1024, 1152, (c, w, h) => {
         const row = h / SIGNS.length;
         SIGNS.forEach((text, i) => {
             c.fillStyle = colors[i][0]; c.fillRect(0, i * row, w, row);

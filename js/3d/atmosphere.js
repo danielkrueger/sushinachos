@@ -7,8 +7,6 @@ export const SUN_LIGHT = new THREE.Vector3(-0.5, 0.5, -0.7).normalize();
 
 export const shared = {
     uSun: { value: SUN },
-    uFogSun: { value: new THREE.Color(0.95, 0.38, 0.16) },
-    uFogCool: { value: new THREE.Color(0.55, 0.34, 0.36) },
     uFogDensity: { value: 0.0040 },
     uCurve: { value: 0 },   // desvio lateral ao longe
     uHill: { value: 0 },    // altura das ondulações
@@ -19,6 +17,24 @@ export const shared = {
     uFar: { value: 185 }                         // distância em que a rua termina de sumir na névoa
 };
 const SUN_BASE = SUN.clone(), LIGHT_BASE = SUN_LIGHT.clone();
+
+// Um ambiente por etapa, na ordem em que a entrega avança. As cores viram uniforms com o mesmo nome;
+// pares são [longe do sol, perto do sol]. lamps: força das luzes de lojas, postes e lanternas.
+export const MOODS = [
+    { name: 'Fim de tarde', sun: 0.084, density: 0.004, light: ['#ffb869', 4.4], fill: ['#ffb9a0', 1.15], env: 1, lamps: 1, rays: 0.5, wet: 0, uCover: 0.5, uStars: 0, uDeep: 1,
+        uFogCool: [0.55, 0.34, 0.36], uFogSun: [0.95, 0.38, 0.16], uMidCool: [0.27, 0.29, 0.5], uMidSun: [0.66, 0.36, 0.33], uTop: [0.05, 0.14, 0.42], uHalo: [0.42, 0.17, 0.05], uCore: [0.9, 0.42, 0.13],
+        uCloudDark: [0.34, 0.22, 0.36], uCloudLit: [1.5, 0.68, 0.38], uGround: [0.46, 0.29, 0.19], uDisc: [6, 3.3, 1.2], uRay: [1.25, 0.72, 0.32], uPath: [1.1, 0.34, 0.06], uGlint: [4.8, 2, 0.5], uFoam: [1.5, 1.16, 0.92] },
+    { name: 'Noite na orla', sun: 0.15, density: 0.0042, light: ['#a9c4ff', 1.9], fill: ['#ffb27a', 1.3], env: 1.7, lamps: 2.1, rays: 0.15, wet: 0, uCover: 0.56, uStars: 1, uDeep: 0.3,
+        uFogCool: [0.07, 0.085, 0.18], uFogSun: [0.16, 0.22, 0.38], uMidCool: [0.035, 0.05, 0.14], uMidSun: [0.07, 0.1, 0.23], uTop: [0.01, 0.018, 0.07], uHalo: [0.03, 0.04, 0.07], uCore: [0.1, 0.13, 0.19],
+        uCloudDark: [0.04, 0.05, 0.1], uCloudLit: [0.2, 0.24, 0.36], uGround: [0.1, 0.08, 0.1], uDisc: [1.9, 2.05, 2.3], uRay: [0.5, 0.65, 1], uPath: [0.16, 0.24, 0.42], uGlint: [1.5, 1.9, 2.6], uFoam: [0.34, 0.42, 0.6] },
+    { name: 'Chuva na orla', sun: 0.15, density: 0.006, light: ['#c9d6e6', 1.5], fill: ['#ffd0a8', 0.9], env: 1.15, lamps: 1.8, rays: 0, wet: 1, uCover: 0.28, uStars: 0, uDeep: 0.6,
+        uFogCool: [0.33, 0.38, 0.43], uFogSun: [0.46, 0.47, 0.48], uMidCool: [0.24, 0.28, 0.34], uMidSun: [0.33, 0.35, 0.39], uTop: [0.14, 0.17, 0.23], uHalo: [0.05, 0.05, 0.05], uCore: [0.08, 0.08, 0.07],
+        uCloudDark: [0.16, 0.19, 0.24], uCloudLit: [0.44, 0.46, 0.5], uGround: [0.24, 0.24, 0.25], uDisc: [0, 0, 0], uRay: [0, 0, 0], uPath: [0.34, 0.37, 0.4], uGlint: [0.7, 0.76, 0.82], uFoam: [0.8, 0.86, 0.9] },
+    { name: 'Manhã de sol', sun: 0.2, density: 0.0028, light: ['#ffe6bf', 4.2], fill: ['#cfe4ff', 1], env: 1, lamps: 0.5, rays: 0.2, wet: 0, uCover: 0.54, uStars: 0, uDeep: 1.7,
+        uFogCool: [0.5, 0.7, 0.84], uFogSun: [0.78, 0.76, 0.68], uMidCool: [0.2, 0.46, 0.78], uMidSun: [0.42, 0.6, 0.8], uTop: [0.04, 0.2, 0.58], uHalo: [0.12, 0.1, 0.06], uCore: [0.45, 0.36, 0.2],
+        uCloudDark: [0.62, 0.68, 0.78], uCloudLit: [1.35, 1.25, 1.12], uGround: [0.5, 0.42, 0.32], uDisc: [5, 4.3, 3], uRay: [1.2, 1, 0.7], uPath: [0.75, 0.72, 0.55], uGlint: [4.5, 4, 3], uFoam: [1.5, 1.5, 1.5] }
+];
+for (const [key, value] of Object.entries(MOODS[0])) if (key.startsWith('u')) shared[key] = { value: Array.isArray(value) ? new THREE.Color(...value) : value };
 
 export const BEND = `
 uniform float uCurve, uHill, uTravel;
@@ -67,7 +83,8 @@ export function worldMaterial(material) {
 
 const SKY_FRAGMENT = `
 varying vec2 vUv;
-uniform vec3 uSun;
+uniform vec3 uSun, uFogCool, uFogSun, uMidCool, uMidSun, uTop, uHalo, uCore, uCloudDark, uCloudLit, uGround;
+uniform float uCover, uStars;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -80,21 +97,22 @@ void main() {
     float h = max(dir.y, 0.);
     float sunny = max(dot(dir, uSun), 0.);
     float side = max(dot(normalize(dir.xz + 1e-5), normalize(uSun.xz)), 0.);
-    vec3 horizon = mix(vec3(.55, .34, .36), vec3(.95, .38, .16), pow(side, 8.));
-    vec3 middle = mix(vec3(.27, .29, .50), vec3(.66, .36, .33), side);
-    vec3 top = vec3(.05, .14, .42);
+    vec3 horizon = mix(uFogCool, uFogSun, pow(side, 8.));
+    vec3 middle = mix(uMidCool, uMidSun, side);
     vec3 color = mix(horizon, middle, smoothstep(0., .2, h));
-    color = mix(color, top, smoothstep(.12, .8, h));
-    color += vec3(.42, .17, .05) * pow(sunny, 40.) + vec3(.9, .42, .13) * pow(sunny, 420.);
+    color = mix(color, uTop, smoothstep(.12, .8, h));
+    vec3 cell = dir * 330.;
+    color += uStars * step(.9975, hash(floor(cell.xy) + floor(cell.z) * 17.)) * smoothstep(.5, .1, length(fract(cell) - .5)) * smoothstep(.04, .3, h) * 1.4;
+    color += uHalo * pow(sunny, 40.) + uCore * pow(sunny, 420.);
     // Nuvens altas e esticadas, acesas por baixo e pelo lado do sol.
     vec2 p = dir.xz / (h + .16) * vec2(1.1, 1.5) + 4.;
     float body = fbm(p * 1.1);
-    float cover = smoothstep(.50, .72, body) * smoothstep(.02, .12, h);
+    float cover = smoothstep(uCover, uCover + .22, body) * smoothstep(.02, .12, h);
     float lit = clamp((fbm(p * 1.1 + normalize(uSun.xz) * .16) - body) * -4. + .55, 0., 1.);
-    vec3 cloud = mix(vec3(.34, .22, .36), vec3(1.5, .68, .38), lit * (.45 + .55 * side));
+    vec3 cloud = mix(uCloudDark, uCloudLit, lit * (.45 + .55 * side));
     color = mix(color, cloud, cover * .88);
     // Abaixo do horizonte: chão quente que rebate luz nos objetos.
-    color = mix(color, vec3(.46, .29, .19), smoothstep(0., -.08, dir.y));
+    color = mix(color, uGround, smoothstep(0., -.08, dir.y));
     gl_FragColor = vec4(color, 1.);
 }`;
 
@@ -102,30 +120,31 @@ export function createSky(renderer, scene) {
     const target = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, depthBuffer: false });
     target.texture.wrapS = THREE.RepeatWrapping;
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-        uniforms: { uSun: shared.uSun }, depthTest: false,
+        uniforms: shared, depthTest: false,
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: SKY_FRAGMENT
     }));
     quad.frustumCulled = false;
     const temp = new THREE.Scene(); temp.add(quad);
-    renderer.setRenderTarget(target); renderer.render(temp, new THREE.Camera()); renderer.setRenderTarget(null);
-    quad.geometry.dispose(); quad.material.dispose();
-
     const pmrem = new THREE.PMREMGenerator(renderer);
     target.texture.mapping = THREE.EquirectangularReflectionMapping;
-    scene.environment = pmrem.fromEquirectangular(target.texture).texture;
-    pmrem.dispose();
     shared.uSky.value = target.texture;
+    let environment = null;
+    // Repinta o céu e a luz que ele joga na cena.
+    const paint = () => {
+        SUN.copy(SUN_BASE); renderer.setRenderTarget(target); renderer.render(temp, new THREE.Camera()); renderer.setRenderTarget(null);
+        environment?.dispose(); environment = pmrem.fromEquirectangular(target.texture); scene.environment = environment.texture;
+    };
 
     const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.ShaderMaterial({
         uniforms: shared, side: THREE.BackSide, depthWrite: false,
         vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); gl_Position = p.xyww; }`,
-        fragmentShader: `${FOG} varying vec3 vDir; uniform sampler2D uSky;
+        fragmentShader: `${FOG} varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uDisc;
             void main() {
                 vec3 d = normalize(vDir);
                 vec3 s = skyDirection(d);
                 vec3 c = textureLod(uSky, vec2(atan(s.z, s.x) * .15915494 + .5, asin(clamp(s.y, -1., 1.)) * .31830989 + .5), 0.).rgb;
-                c += vec3(6., 3.3, 1.2) * smoothstep(.99935, .9996, dot(d, uSun));
+                c += uDisc * smoothstep(.99935, .9996, dot(d, uSun));
                 gl_FragColor = vec4(c, 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -133,6 +152,7 @@ export function createSky(renderer, scene) {
     }));
     dome.frustumCulled = false; dome.renderOrder = -10;
     scene.add(dome);
+    return paint;
 }
 
 export function createLights(scene) {
@@ -144,7 +164,20 @@ export function createLights(scene) {
     const fill = new THREE.DirectionalLight('#ffb9a0', 1.15);
     fill.position.set(6, 7, 14);
     scene.add(sun, sun.target, fill);
-    return sun;
+    return { sun, fill };
+}
+
+// Troca o ambiente inteiro: cores, luzes, lojas acesas e pista molhada.
+export function applyMood(mood, scene, { sun, fill }, materials, paintSky) {
+    for (const [key, value] of Object.entries(mood)) if (key.startsWith('u')) { if (Array.isArray(value)) shared[key].value.setRGB(...value); else shared[key].value = value; }
+    shared.uFogDensity.value = mood.density;
+    SUN_BASE.set(-0.358, mood.sun, -0.934).normalize();
+    sun.color.set(mood.light[0]); sun.intensity = mood.light[1]; fill.color.set(mood.fill[0]); fill.intensity = mood.fill[1];
+    scene.environmentIntensity = mood.env;
+    materials.glow.emissiveIntensity = 0.75 * mood.lamps; materials.sign.emissiveIntensity = 0.35 * mood.lamps; materials.coin.emissiveIntensity = 0.28 * mood.lamps;
+    materials.shop.emissiveIntensity = 0.85 * Math.min(1.5, mood.lamps);
+    materials.road.roughness = mood.wet ? 0.3 : 0.7; materials.walk.roughness = mood.wet ? 0.34 : 0.66;
+    paintSky();
 }
 
 // Nas curvas a pista continua seguindo para -Z e quem gira é o céu: sol, luz, sombras, reflexos e morros juntos.

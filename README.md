@@ -12,7 +12,7 @@ Abra http://127.0.0.1:8765. O servidor deve continuar aberto durante os testes.
 
 ## Controles
 
-- **Corrida Sushinachos**: setas ou WASD; espaço pula. No celular, deslize nas quatro direções ou use os botões na tela. Vans exigem desvio, barreiras permitem salto e toldos permitem deslize. Cada moeda rende 5 SN Coin; cada 10 metros rende 1 adicional.
+- **Corrida Sushinachos**: setas ou WASD; espaço pula. No celular, deslize nas quatro direções ou use os botões na tela. Vans exigem desvio, barreiras permitem salto e toldos permitem deslize. Cada moeda rende 5 SN Coin; cada 10 metros rende 1 adicional. Abre em 3D nos aparelhos com WebGL2; a qualidade (Auto, Alta, Média, Baixa ou 2D) é escolhida na tela de instruções.
 - **Pega Sushinachos**: arraste ou use esquerda/direita. Capture sushis, nachos crocantes e ingredientes; evite itens queimados e pratos vazios. Três vidas.
 - **Ninja Sushinachos**: arraste com o mouse pressionado ou com o dedo para fatiar sushis e nachos voadores. Combos até 4×. Prato ou copo encerra a partida; comida boa perdida custa uma vida.
 - Escape pausa/retoma. Trocar de aba pausa automaticamente.

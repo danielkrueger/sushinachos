@@ -323,7 +323,7 @@ export function createSea(scene) {
         uniforms,
         vertexShader: 'varying vec3 vWorld; void main() { vec4 p = modelMatrix * vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
         fragmentShader: `${FOG}
-            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar; varying vec3 vWorld;
+            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar, uDeep; uniform vec3 uPath, uGlint; varying vec3 vWorld;
             void main() {
                 vec2 p = vec2(vWorld.x, vWorld.z - uTravel);
                 vec3 ray = vWorld - cameraPosition; float d = length(ray); vec3 view = ray / d;
@@ -337,7 +337,7 @@ export function createSea(scene) {
                 vec3 sky = textureLod(uSky, vec2(atan(skyDirection(r).z, skyDirection(r).x) * .15915494 + .5, asin(r.y) * .31830989 + .5), 0.).rgb;
                 float shore = smoothstep(-75., -14., vWorld.x);
                 vec3 deep = mix(vec3(.012, .11, .17), vec3(.05, .36, .36), shore * .9);
-                deep += vec3(.06, .14, .11) * max(slope.x + .2, 0.);
+                deep = (deep + vec3(.06, .14, .11) * max(slope.x + .2, 0.)) * uDeep;
                 vec3 color = mix(deep, sky * vec3(.46, .45, .56), clamp(fresnel, 0., .92));
                 // Caminho de luz em linha com o sol, alargando perto da praia e quebrado em lampejos pelas ondas.
                 vec2 look = normalize(ray.xz), low = normalize(uSun.xz);
@@ -345,7 +345,7 @@ export function createSea(scene) {
                 float path = exp(-pow(off / (.055 + .07 * near), 2.)) * step(0., dot(look, low));
                 float ripple = texture2D(uWaves, p * vec2(.1, .34) + uTime * vec2(.02, .05)).y * .6 + texture2D(uWaves, p * vec2(.31, .9) - uTime * vec2(.04, .03)).y * .4;
                 float glint = path * smoothstep(.5, .66, ripple + path * .06);
-                color = mix(color, vec3(1.1, .34, .06), path * .6) + vec3(4.8, 2., .5) * glint * mix(.55, 1., near);
+                color = mix(color, uPath, path * .6) + uGlint * glint * mix(.55, 1., near);
                 // Não há mar debaixo da rua: nas descidas a pista fica abaixo da água e seria coberta por ela.
                 float ahead = max(0., -vWorld.z), side = vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012), land = smoothstep(-14., 10., side);
                 if (side > -12. && ahead < uFar) discard;
@@ -366,7 +366,7 @@ export function createSea(scene) {
                 vec4 p = vec4(position, 1.); p.y = position.x < -18.5 ? -.69 : mix(-1.0, -.36, (position.x + 18.5) / 5.3) + .05;
                 p.y = max(p.y, -.69); p = bendWorld(p); vRay = p.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * p;
             }`,
-        fragmentShader: `${FOG} uniform sampler2D uWaves; uniform float uTime; varying vec3 vRay; varying vec2 vShore;
+        fragmentShader: `${FOG} uniform sampler2D uWaves; uniform float uTime, uDeep; uniform vec3 uFoam; varying vec3 vRay; varying vec2 vShore;
             void main() {
                 float n = texture2D(uWaves, vShore * vec2(.09, .05)).x + texture2D(uWaves, vShore * .21 + uTime * .02).y - 1.;
                 float edge = -15.3 + sin(uTime * .7 + vShore.y * .05) * .5 + n * 1.5;
@@ -376,7 +376,7 @@ export function createSea(scene) {
                 for (int i = 0; i < 2; i++) { float c = edge - 1.8 - float(i) * 2.1 - sin(uTime * .5 + float(i) * 2.) * .5 + n; roll += smoothstep(.42, 0., abs(vShore.x - c)) * .8; }
                 float lace = smoothstep(.35, .62, texture2D(uWaves, vShore * .33).x + n * .2);
                 float foam = clamp(line + roll * (.45 + lace), 0., 1.);
-                vec3 color = mix(vec3(.13, .40, .38), vec3(1.5, 1.16, .92), foam);
+                vec3 color = mix(vec3(.13, .40, .38) * min(uDeep, 1.2), uFoam, foam);
                 float fade = smoothstep(-22., -19., vShore.x);
                 gl_FragColor = vec4(applyHaze(color, vRay), max(foam * .95, wet * .5) * fade);
                 #include <tonemapping_fragment>
@@ -481,16 +481,38 @@ export function createObjects(materials, fine) {
     return pools;
 }
 
-// Chegada: portal torii com o letreiro da casa, lanternas e papel picado.
-export function createFinish(materials) {
+// Quem espera a entrega, dos dois lados da rua, de braços para o alto e virado para o mascote.
+function crowd(materials, list, chefs) {
     const b = new Batch();
+    for (const [x, z, height, shirt, hair] of list) {
+        const u = height / 1.8, turn = Math.atan2(-x, 9 + z), c = Math.cos(turn), s = Math.sin(turn);
+        const put = (geometry, color, px, py, pz, sx = 1, sy = 1, sz = 1) => b.add('matte', geometry, color, x + (px * c - pz * s) * u, py * u, z + (-px * s - pz * c) * u, 0, 0, 0, u * sx, u * sy, u * sz);
+        for (const q of [-1, 1]) {
+            put(new THREE.CapsuleGeometry(0.1, 0.5, 4, 10), chefs ? '#3a3f4d' : '#3f5f86', q * 0.12, 0.38, 0); put(new THREE.SphereGeometry(0.12, 12, 8), '#5a3426', q * 0.12, 0.07, 0.05, 1, 0.6, 1.3);
+            put(new THREE.CapsuleGeometry(0.062, 0.42, 4, 10), shirt, q * 0.3, 1.5, 0); put(new THREE.SphereGeometry(0.085, 12, 10), '#e0a47c', q * 0.3, 1.82, 0);
+            put(new THREE.SphereGeometry(0.026, 8, 6), '#2b1a1c', q * 0.08, 1.63, 0.2);
+        }
+        put(new THREE.CapsuleGeometry(0.23, 0.36, 6, 16), shirt, 0, 1.02, 0); put(new THREE.SphereGeometry(0.215, 18, 14), '#e0a47c', 0, 1.6, 0);
+        put(new THREE.SphereGeometry(0.235, 18, 10, 0, Math.PI * 2, 0, 1.5), hair, 0, 1.64, -0.035); put(new THREE.SphereGeometry(0.05, 10, 8), '#c8433a', 0, 1.52, 0.19, 1.2, 0.5, 0.6);
+        if (chefs) { put(new THREE.CylinderGeometry(0.19, 0.17, 0.2, 16), '#fffaf0', 0, 1.88, 0); put(new THREE.SphereGeometry(0.24, 16, 10), '#fffaf0', 0, 2.02, 0, 1, 0.55, 1); }
+    }
+    return b.build(materials);
+}
+
+// Chegada: portal torii com letreiro, lanternas, papel picado e a turma esperando. Família nas entregas, cozinha na volta.
+export function createFinish(materials, family) {
+    const b = new Batch(), root = new THREE.Group(), people = family
+        ? [[-2.9, -6.6, 1.8, '#3fa9c9', '#3b2a20'], [-3, -5.2, 1.15, '#f6c04d', '#6b4a2f'], [-2.8, -3.6, 1.65, '#d9668a', '#2b1a14'], [2.9, -6.3, 1.1, '#e2412c', '#2b211c'], [2.9, -4.9, 1.75, '#58a83e', '#554033'], [3, -3.3, 1.6, '#7b4fc0', '#8a5a34']]
+        : [[-2.9, -6.4, 1.8, '#fffaf0', '#2c2723'], [-2.9, -4.6, 1.65, '#fffaf0', '#6b4a2f'], [2.9, -6, 1.7, '#fffaf0', '#3b2a20'], [3, -4.2, 1.85, '#e2412c', '#2b1a14']];
+    const groups = [0, 1].map(k => crowd(materials, people.filter((_, i) => i % 2 === k), !family));
     for (const s of [-1, 1]) {
         b.add('gloss', new THREE.CylinderGeometry(0.24, 0.3, 6.2, 20), '#d23a26', s * 3.9, 3.1, 0, 0, 0, s * 0.035); b.add('matte', new THREE.CylinderGeometry(0.42, 0.48, 0.6, 20), '#2b1a1c', s * 4, 0.3, 0);
         for (let k = 0; k < 3; k++) lantern(b, s * (1.6 + k * 0.85), 4.05 - (k % 2) * 0.25, 0, k % 2 ? '#ffe2a8' : '#ff5a3c', 1.4);
     }
     b.round('gloss', '#d23a26', 8.6, 0.34, 0.4, 0.08, 0, 4.85, 0);
     for (let k = -6; k <= 6; k++) { b.round('gloss', '#d23a26', 0.86, 0.36, 0.62, 0.05, k * 0.82, 6.15 + k * k * 0.014, 0, 0, 0, k * 0.034); b.round('matte', '#2b1a1c', 0.88, 0.16, 0.84, 0.04, k * 0.84, 6.42 + k * k * 0.015, 0, 0, 0, k * 0.036); }
-    b.round('matte', '#3a1512', 5, 0.98, 0.2, 0.05, 0, 5.47, 0.06); b.add('sign', signPlane(0, 4.7, 0.78), '#ffffff', 0, 5.47, 0.18);
+    b.round('matte', '#3a1512', 5, 0.98, 0.2, 0.05, 0, 5.47, 0.06); for (const s of [0, 1]) b.add('sign', signPlane(family ? 8 : 0, 4.7, 0.78), '#ffffff', 0, 5.47, s ? -0.06 : 0.18, 0, s * Math.PI, 0);
     for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) b.add('paint', new THREE.PlaneGeometry(0.566, 0.5), (i + j) % 2 ? '#fff6e4' : '#2b1a1c', -3.11 + i * 0.566, 0.008, 0.5 - j * 0.5, -Math.PI / 2);
-    return b.build(materials);
+    root.add(b.build(materials), ...groups);
+    return { root, cheer(time) { groups.forEach((g, k) => { g.position.y = Math.abs(Math.sin(time * 6 + k * 1.6)) * 0.16; }); } };
 }

@@ -1,34 +1,52 @@
-html.mode-3d, html.mode-3d body { margin: 0; height: 100%; overflow: hidden; background: #e79a5c; }
-html.mode-3d body > *:not(#run3d) { display: none !important; }
-#run3d { position: fixed; inset: 0; font-family: Nunito, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
-#run3d canvas { display: block; width: 100%; height: 100%; }
-#run3d .r3-loading { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff6e0; background: #c9683f; }
-#run3d [hidden] { display: none !important; }
-#run3d button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #fff3dc; font: 700 14px Nunito, sans-serif; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
-#run3d button:focus-visible, #run3d a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-#run3d .r3-hud { position: absolute; inset: 0; pointer-events: none; color: #fff6e0; }
-#run3d .r3-hud button { pointer-events: auto; position: absolute; }
-#run3d .r3-hud .r3-pause { top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 46px; padding: 0; background: #2b1a22cc; }
-#run3d .r3-score { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; padding: 5px 14px; border-radius: 11px; background: #2b1a22cc; text-align: right; }
-#run3d .r3-score b { font: 400 24px/1.1 "Fredoka One", Nunito, sans-serif; color: #ffc247; font-variant-numeric: tabular-nums; }
-#run3d .r3-score span { margin-left: 6px; font-weight: 700; font-size: 13px; }
-#run3d .r3-progress { position: absolute; top: calc(30px + env(safe-area-inset-top)); left: 72px; right: 172px; max-width: 420px; height: 9px; margin: 0 auto; border-radius: 9px; background: #2b1a22aa; overflow: hidden; }
-#run3d .r3-progress i { display: block; height: 100%; background: #ffc247; transform: scaleX(0); transform-origin: left; }
-#run3d .r3-toast { position: absolute; top: 15%; left: 16px; right: 16px; margin: 0; text-align: center; font: 400 clamp(20px, 5vw, 30px)/1.2 "Fredoka One", Nunito, sans-serif; text-shadow: 0 2px 0 #7a2b1a, 0 0 14px #5a1f1488; }
-#run3d .r3-hud .r3-turbo { right: calc(18px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 88px; height: 88px; padding: 0; border-radius: 50%; background: #d93a24; border: 4px solid #ffc247; font: 400 17px "Fredoka One", Nunito, sans-serif; }
-#run3d .r3-hud .r3-turbo:disabled { background: #4a2c33; border-color: #8d6a63; cursor: default; }
-#run3d .r3-hud .r3-turbo.on { background: #ffc247; border-color: #fff6e0; color: #3a1d12; }
-#run3d .r3-panel { position: absolute; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 40px); overflow: auto; padding: 18px 20px 12px; border-radius: 18px; background: #2b1a22e6; color: #fff3dc; text-align: center; }
-#run3d h1 { margin: 0 0 10px; font: 400 25px/1.15 "Fredoka One", Nunito, sans-serif; color: #ffc247; }
-#run3d .r3-panel ul { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; font-size: 13.5px; line-height: 1.3; }
-#run3d .r3-panel li b { display: block; color: #ffd98a; }
-#run3d .r3-panel p { margin: 0 0 10px; }
-#run3d .r3-panel strong { font: 400 30px "Fredoka One", Nunito, sans-serif; color: #ffc247; }
-#run3d .r3-panel .r3-note { font-size: 13px; color: #e8cdb8; }
-#run3d .r3-panel .r3-go { width: 100%; min-height: 52px; background: #ffc247; color: #3a1d12; font: 400 20px "Fredoka One", Nunito, sans-serif; }
-#run3d .r3-quality { display: flex; justify-content: center; gap: 2px; margin: 10px 0 2px; }
-#run3d .r3-quality button { flex: 1; padding: 0 6px; font-size: 13px; }
-#run3d .r3-quality button[aria-pressed="true"] { background: #fff3dc26; color: #ffc247; }
-#run3d .r3-panel a { display: inline-block; padding: 12px; color: #fff3dc; font-size: 13.5px; }
-@media (min-width: 900px) and (min-height: 560px) { #run3d .r3-panel { left: auto; right: 5%; bottom: 50%; transform: translateY(50%); } }
-@media (max-height: 500px) and (orientation: landscape) { #run3d .r3-panel { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: 10px; transform: none; width: min(330px, 46%); max-height: calc(100% - 20px); padding: 10px 14px 4px; } #run3d .r3-panel h1 { margin-bottom: 6px; font-size: 20px; } #run3d .r3-panel ul { margin-bottom: 8px; font-size: 12.5px; } #run3d .r3-quality { margin-top: 4px; } }
+/* Corrida 3D dentro da tela de jogo. Sem .is-3d, o cenário montado fica escondido e a corrida 2D usa o canvas de sempre. */
+.r3-canvas, .r3-hud { display: none; }
+#game-screen.is-3d { max-width: none; left: 0; transform: none; box-shadow: none; background: #c9683f; }
+#game-screen.is-3d .r3-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+#game-screen.is-3d #game-canvas { position: absolute; inset: 0; opacity: 0; }
+#game-screen.is-3d .r3-hud:not([hidden]) { display: block; position: absolute; inset: 0; z-index: 9; pointer-events: none; color: #fff6e0; }
+.r3-hud p { margin: 0; position: absolute; left: 12px; right: 12px; text-align: center; }
+.r3-progress { position: absolute; top: calc(70px + env(safe-area-inset-top)); left: 16px; right: 16px; max-width: 460px; height: 8px; margin: 0 auto; border-radius: 8px; background: #2b1a22aa; overflow: hidden; }
+.r3-progress i { display: block; height: 100%; background: #ffc247; transform: scaleX(0); transform-origin: left; }
+.r3-hud .r3-stage { top: calc(83px + env(safe-area-inset-top)); font: 900 12px Nunito, sans-serif; text-shadow: 0 1px 3px #2b1a22, 0 0 8px #2b1a22; font-variant-numeric: tabular-nums; }
+.r3-hud .r3-toast { top: 17%; font: 400 clamp(20px, 5vw, 30px)/1.2 "Fredoka One", Nunito, sans-serif; text-shadow: 0 2px 0 #7a2b1a, 0 0 14px #5a1f1488; }
+.r3-fade { position: absolute; inset: 0; background: #ffe9c8; opacity: 0; }
+.r3-fade.go { animation: r3-fade .9s ease-out; }
+@keyframes r3-fade { from { opacity: 1; } to { opacity: 0; } }
+
+#game-screen.is-3d .hud-btn, #game-screen.is-3d .hud-score { background: #2b1a22cc; color: #fff3dc; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+#game-screen.is-3d .runner-controls { right: calc(18px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); }
+#game-screen.is-3d .runner-controls .turbo-control { width: 88px; min-width: 88px; height: 88px; border-radius: 50%; border: 4px solid #ffc247; background: #d93a24; color: #fff6e0; box-shadow: 0 4px 14px #0004; }
+#game-screen.is-3d .runner-controls .turbo-control small { font-size: 11px; }
+#game-screen.is-3d .runner-controls .turbo-control:disabled { opacity: 1; background: #4a2c33; border-color: #8d6a63; }
+#game-screen.is-3d .runner-controls .turbo-control.turbo-active { background: #ffc247; border-color: #fff6e0; color: #3a1d12; }
+
+/* Abertura: o mascote aparece de frente, então o painel sai do meio. */
+#game-screen.is-3d .tutorial-overlay { background: none; backdrop-filter: none; align-items: flex-end; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+#game-screen.is-3d .tutorial-content { padding: 16px 18px; max-width: 400px; }
+#game-screen.is-3d :is(.tutorial-logo, .tutorial-icon, .tutorial-content .eyebrow) { display: none; }
+#game-screen.is-3d .tutorial-content h2 { margin: 0 0 6px; font-size: 22px; }
+#game-screen.is-3d .tutorial-content p { margin: 0 0 10px; font-size: 12px; line-height: 1.4; text-align: left; }
+#game-screen.is-3d:has(.tutorial-overlay:not(.hidden)) .runner-controls { display: none; }
+.runner-graphics { display: flex; gap: 2px; margin: 0 0 10px; padding: 3px; border-radius: 12px; background: #f0e3c8; }
+.runner-graphics.hidden { display: none; }
+.runner-graphics button { flex: 1; min-height: 40px; border: 0; border-radius: 10px; background: transparent; color: #6f5a3c; font: 900 12px Nunito, sans-serif; cursor: pointer; }
+.runner-graphics button[aria-pressed="true"] { background: #fffdf3; color: #b33a2d; box-shadow: 0 1px 3px #0002; }
+.runner-graphics button:focus-visible { outline: 3px solid #da5338; }
+#tutorial-start-btn:disabled { opacity: .65; cursor: progress; }
+/* Entrega concluída: a festa da chegada continua à vista. */
+#game-screen.is-3d ~ #delivery-overlay { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: flex-end; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+#game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) .runner-controls { display: none; }
+
+@media (min-width: 900px) and (min-height: 560px) {
+    #game-screen.is-3d .tutorial-overlay, #game-screen.is-3d ~ #delivery-overlay { justify-content: flex-end; align-items: center; padding-right: 5%; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+    #game-screen.is-3d .tutorial-overlay, #game-screen.is-3d ~ #delivery-overlay { justify-content: flex-end; align-items: center; padding: 8px calc(12px + env(safe-area-inset-right)) 8px 50%; }
+    #game-screen.is-3d .tutorial-content { padding: 10px 14px; margin: auto 0; }
+    #game-screen.is-3d .tutorial-content p { font-size: 11px; line-height: 1.25; margin-bottom: 6px; }
+    #game-screen.is-3d .runner-controls .turbo-control { width: 74px; min-width: 74px; height: 74px; }
+    .r3-progress { top: calc(30px + env(safe-area-inset-top)); left: 90px; right: 190px; }
+    .r3-hud .r3-stage { top: calc(42px + env(safe-area-inset-top)); }
+}
+/* Com o cartão da entrega aberto, o recado cobriria o rosto do mascote. */
+#game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) :is(.r3-toast, .r3-stage) { display: none; }

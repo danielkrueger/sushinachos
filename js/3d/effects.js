@@ -73,3 +73,23 @@ export function createEffects(scene) {
         }
     };
 }
+
+// Chuva em volta da câmera: a posição sai toda do tempo, sem custo por gota no processador.
+export function createRain(scene) {
+    const n = 420, place = new Float32Array(n * 6), end = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const p = [(Math.random() - 0.5) * 22, Math.random() * 10, Math.random() * 34]; place.set([...p, ...p], i * 6); end[i * 2 + 1] = 1; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(place, 3)); g.setAttribute('end', new THREE.BufferAttribute(end, 1));
+    const uniforms = { time: { value: 0 }, travel: { value: 0 }, lean: { value: 0 } };
+    const mesh = new THREE.LineSegments(g, new THREE.ShaderMaterial({
+        uniforms, transparent: true, depthWrite: false,
+        vertexShader: `attribute float end; uniform float time, travel, lean; varying float vFade;
+            void main() {
+                float fall = mod(position.y - time * 15., 10.);
+                vec3 p = vec3(position.x, fall + end * .5, mod(position.z + travel, 34.) - 30. - end * lean);
+                vec4 v = viewMatrix * vec4(p, 1.); vFade = smoothstep(1., 4., -v.z) * (1. - end * .8); gl_Position = projectionMatrix * v;
+            }`,
+        fragmentShader: 'varying float vFade; void main() { gl_FragColor = vec4(.78, .86, .95, vFade * .42); }'
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 7; scene.add(mesh);
+    return { mesh, update(time, travel, speed) { uniforms.time.value = time; uniforms.travel.value = travel; uniforms.lean.value = speed * 0.02; } };
+}
