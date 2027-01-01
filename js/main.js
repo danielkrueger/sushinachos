@@ -607,12 +607,7 @@ const ChefJohnGames = (() => {
         if (hasMusic) followMusic();
         const delivering=currentGame.state==='delivery';
         document.getElementById('delivery-overlay').classList.toggle('hidden',!delivering);
-        if(delivering&&currentGame.deliveryInfo){
-            const info=currentGame.deliveryInfo();
-            document.getElementById('delivery-title').textContent=info.title;
-            document.getElementById('delivery-text').textContent=info.text;
-            document.getElementById('next-delivery').textContent=info.button;
-        }
+        if(delivering&&currentGame.deliveryTitle)document.getElementById('delivery-title').textContent=currentGame.deliveryTitle();
         if(delivering&&currentGameType==='runner'&&trackedDeliveryStage!==currentGame.stage){
             trackedDeliveryStage=currentGame.stage;
             track('runner_delivery',{...playStats(),destination:currentGame.destinationKind()});

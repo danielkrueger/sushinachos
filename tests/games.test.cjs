@@ -107,7 +107,7 @@ test('runner ignores steering once the delivery is arriving',()=>{
 });
 test('return trip to the pizzeria is not announced as a delivery',()=>{
  const g=game('runner');g.stage=1;g.spawnTimer=99;g.distance=g.stageLength()-.1;g.update(.02);while(g.state==='arriving')g.update(.02);
- assert.equal(g.destinationKind(),'pizzeria');assert.doesNotMatch(g.message,/entreg/i);assert.doesNotMatch(g.deliveryInfo().title+g.deliveryInfo().text,/entreg/i);
+ assert.equal(g.destinationKind(),'pizzeria');assert.doesNotMatch(g.message,/entreg/i);assert.doesNotMatch(g.deliveryTitle(),/entreg/i);
  assert.equal(g.stageTitle(),'VOLTA AO RESTAURANTE');g.stage=2;assert.equal(g.stageTitle(),'ENTREGA 2');
 });
 test('holes require jumping and cannot be ducked',()=>{
