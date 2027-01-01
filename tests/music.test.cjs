@@ -59,6 +59,12 @@ test('the game over jingle replaces the beeps in the 3D run and fades when the p
   a.api.prepareMusic(next);assert.deepEqual(jingle.to.to.gain.ramps,[[0,10.2]]);assert.equal(jingle.stopped,10.25);
  }
 });
+test('the game over jingle starts right after the crash and does not restart on the result screen',async()=>{
+ const a=await running(),beeps=a.beeps();a.api.crashMusic();
+ assert.ok(Math.abs(a.music('corrida')[0].stopped-10.35)<1e-6);assert.deepEqual(a.music('fim-de-jogo')[0].started,[10.25]);
+ a.contexts[0].currentTime=11.15;a.api.play('gameover');
+ assert.equal(a.music('fim-de-jogo').length,1);assert.equal(a.beeps(),beeps);assert.equal(a.vibrations.length,1);
+});
 test('without the jingle, game over keeps its beeps and vibration',async()=>{
  const other=audio();other.api.unlock();other.api.prepareMusic(false);
  for(const a of [other,await running({fail:true})]){const beeps=a.beeps();a.api.play('gameover');assert.equal(a.beeps(),beeps+2);assert.equal(a.vibrations.length,1);}
@@ -93,7 +99,7 @@ test('the run drives the music by its state',()=>{
  const source=fs.readFileSync('js/main.js','utf8').match(/function followMusic\(\) \{[\s\S]*?\r?\n    \}/)[0],calls=[];
  const log=name=>value=>calls.push(value===undefined?name:`${name} ${Math.round(value*100)/100}`);
  const currentGame={state:'playing',stage:0,turboTime:0,distance:0,speed:20,stopAt:()=>30};
- const scope={currentGame,musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),stopMusic:log('stop'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
+ const scope={currentGame,musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),stopMusic:log('stop'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
  vm.createContext(scope);vm.runInContext(source+';this.run=followMusic',scope);
  const step=change=>{Object.assign(currentGame,change);scope.run();scope.run();return calls.splice(0);};
  assert.deepEqual(step({}),['start']);
@@ -103,5 +109,5 @@ test('the run drives the music by its state',()=>{
  assert.deepEqual(step({state:'arriving'}),['normal','stop 3']);
  assert.deepEqual(step({state:'delivery'}),[]);
  assert.deepEqual(step({state:'playing',stage:1}),['start']);
- assert.deepEqual(step({state:'gameover'}),['stop 0.3']);
+ assert.deepEqual(step({state:'gameover'}),['crash']);
 });

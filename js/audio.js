@@ -6,6 +6,8 @@ window.ChefJohnAudio = (() => {
     // corrida-turbo.m4a é a corrida.m4a acelerada por este fator. Para mudar o fator ou a música, gere de novo:
     // ffmpeg -i corrida.m4a -af "rubberband=tempo=1.15:transients=crisp:pitchq=quality" -c:a aac -b:a 128k -movflags +faststart corrida-turbo.m4a
     const TURBO_TEMPO = 1.15;
+    const CRASH_FADE = 0.3;                           // na batida a música some neste tempo
+    const GAMEOVER_DELAY = 0.25;                      // da batida até a vinheta: só o bastante para o som de dano aparecer
     const SWAP_SECONDS = 0.03;                        // cruzamento entre as duas versões, para não estalar
     const WHOOSH_PEAK = 0.14;                         // a troca da música acontece no auge do sopro
     const EFFECTS_VOLUME = 0.16, EFFECTS_OVER_MUSIC = 0.32; // com música tocando, os bipes sobem para continuar audíveis
@@ -107,7 +109,8 @@ window.ChefJohnAudio = (() => {
                 tone(150, .16, 'sawtooth', .26, 0, 75);
                 vibrate([28, 18, 36]);
             } else if (name === 'gameover') {
-                if (!playJingle('gameover')) {
+                // Na corrida 3D a vinheta já entrou logo após a batida (crashMusic).
+                if (jingle?.name !== 'gameover' && !playJingle('gameover')) {
                     tone(240, .24, 'sine', .3, 0, 120);
                     tone(120, .34, 'sine', .22, .2, 55);
                 }
@@ -215,11 +218,12 @@ window.ChefJohnAudio = (() => {
         race = null;
     }
 
-    function playJingle(name) {
+    function playJingle(name, delay = 0) {
         if (!withMusic || !buffers[name] || !ensureContext()) return false;
         cut(jingle);
         jingle = voice(buffers[name]);
-        jingle.source.start();
+        jingle.name = name;
+        jingle.source.start(audioContext.currentTime + delay);
         return true;
     }
 
@@ -260,6 +264,7 @@ window.ChefJohnAudio = (() => {
     return {
         play, unlock, pause, setMuted, isMuted: () => muted,
         prepareMusic, startMusic, stopMusic,
+        crashMusic: () => { stopMusic(CRASH_FADE); playJingle('gameover', GAMEOVER_DELAY); },
         turboMusic: () => musicTempo(TURBO_TEMPO, WHOOSH_PEAK),
         endTurboMusic: delay => { whoosh(0.4); musicTempo(1, delay); },
         normalMusic: () => musicTempo(1, 0)
