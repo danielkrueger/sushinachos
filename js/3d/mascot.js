@@ -1,6 +1,7 @@
 // Mascote Sushinachos modelado por código a partir de docs/referencias (folha de vistas; não é carregada no jogo).
 // Contrato usado pelo resto da cena (um .glb só precisa cumprir o mesmo):
-//   createMascot() => { root: Object3D, pose(name, phase, time, dt) }
+//   createMascot() => { root: Object3D, pose(name, phase, time, dt, turn), heat(k) }
+//   turn gira só o tronco, em radianos (olhar para trás); heat avermelha a massa, de 0 a 1 (pimenta).
 //   poses: idle, run, jump, slide, fall, drop, cheer. phase é a passada na corrida e o progresso (0..1) nas demais.
 // Origem entre os pés, 1 unidade = 1 metro, rosto voltado para +Z, 2 m de altura com o chapéu.
 import * as THREE from 'three';
@@ -355,14 +356,16 @@ export function createMascot() {
     const FADE = 0.13, joints = [hips, body, ...arms.flatMap(a => [a.shoulder, a.elbow, a.hand, a.fingers]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])];
     const last = joints.map(() => ({ q: new THREE.Quaternion(), p: V(0, 0, 0) })), from = joints.map(() => ({ q: new THREE.Quaternion(), p: V(0, 0, 0) }));
     let current = null, fade = 1, wind = 0;
+    const HOT = new THREE.Color('#ff3a1e'), chipColor = M.chip.color, skinColor = M.skin.color, plain = { chip: chipColor.clone(), skin: skinColor.clone() };
     return {
         root,
-        pose(name, phase = 0, time = 0, dt = 0) {
+        pose(name, phase = 0, time = 0, dt = 0, turn = 0) {
             hips.position.set(0, HIP, 0); hips.rotation.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1, 1, 1);
             const target = poses[name](phase, time);
             if (name !== current) { if (current) { last.forEach((l, i) => { from[i].q.copy(l.q); from[i].p.copy(l.p); }); fade = 0; } else wind = target; current = name; }
             fade = dt > 0 ? Math.min(1, fade + dt / FADE) : 1;
             wind = dt > 0 ? wind + (target - wind) * Math.min(1, dt * 8) : target;
+            body.rotation.y += turn;
             const k = smoothstep(fade, 0, 1);
             joints.forEach((j, i) => {
                 if (k < 1) { j.quaternion.slerpQuaternions(from[i].q, j.quaternion.clone(), k); if (j === hips) j.position.lerpVectors(from[i].p, j.position.clone(), k); }
@@ -371,6 +374,7 @@ export function createMascot() {
             root.updateMatrixWorld(true);
             for (const h of hoses) h.userData.update();
             for (const c of moving) c.userData.update(time, wind);
-        }
+        },
+        heat(k) { chipColor.lerpColors(plain.chip, HOT, k); skinColor.lerpColors(plain.skin, HOT, k); }
     };
 }

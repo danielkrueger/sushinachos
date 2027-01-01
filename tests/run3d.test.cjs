@@ -44,7 +44,7 @@ test('runner rules run without a canvas and the first stretch lasts about a minu
 });
 test('Three.js is vendored at a fixed version, without a CDN',()=>{
  const html=fs.readFileSync('index.html','utf8'),imports=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
- for(const target of Object.values(imports)){assert.match(target,/^\.\/js\/3d\/vendor\/three-\d+\.\d+\.\d+\//);assert.ok(fs.existsSync(target));}
+ for(const target of [imports.three,imports['three/addons/']]){assert.match(target,/^\.\/js\/3d\/vendor\/three-\d+\.\d+\.\d+\//);assert.ok(fs.existsSync(target));}
  for(const file of own)assert.doesNotMatch(fs.readFileSync(file,'utf8'),/https?:\/\//,file);
 });
 test('the 3D canvas leaves its visibility to the stylesheet, so it never covers the other games',()=>{
@@ -77,4 +77,19 @@ test('a gesture comes back after a crash and ignores obstacles outside the lane'
  assert.equal(guide(rules).way,'up');while(rules.state==='playing')rules.update(1/60);assert.equal(guide(rules),null);
  rules.start();rules.objects=[{z:20,lane:1,kind:'hole',checked:false}];rules.update(1/60);assert.equal(guide(rules).way,'up');
  rules.objects=[{z:20,lane:0,kind:'arch',checked:false}];assert.equal(guide(rules),null);
+});
+test('the mascot looks back only on a clear road and turns forward when the player acts',async()=>{
+ const {createGlance}=await import('../js/3d/glance.js');
+ const {rules}=await guided([]),glance=createGlance(()=>0),step=()=>glance(rules,1/60);
+ const run=seconds=>{let peak=0;for(let t=0;t<seconds;t+=1/60)peak=Math.max(peak,step());return peak;};
+ rules.speed=20;assert.equal(run(6.9),0);
+ rules.objects=[{z:20,lane:0,kind:'van',checked:false}];assert.equal(run(2),0);
+ rules.objects=[{z:20,lane:0,kind:'coin',checked:false}];assert.equal(run(.6),1);
+ rules.slide=.8;run(.15);assert.equal(step(),0);
+ rules.slide=0;assert.equal(run(13),0);assert.equal(run(3),1);run(1.5);assert.equal(step(),0);
+});
+test('every 3D module has the same version in the import map, so the browser cache never mixes old and new',()=>{
+ const imports=JSON.parse(fs.readFileSync('index.html','utf8').match(/<script type="importmap">(.*?)<\/script>/)[1]).imports,versions=new Set();
+ for(const file of own.map(f=>path.basename(f)).filter(f=>f!=='boot.js')){const [target,version]=(imports[`./js/3d/${file}`]||'').split('?v=');assert.equal(target,`./js/3d/${file}`);versions.add(version);}
+ assert.equal(versions.size,1);assert.ok([...versions][0]);
 });

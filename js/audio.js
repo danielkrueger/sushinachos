@@ -107,6 +107,10 @@ window.ChefJohnAudio = (() => {
                 tone(180, .3, 'sawtooth', .22, 0, 720);
                 tone(360, .24, 'square', .1, .05, 980);
                 whoosh();
+            } else if (name === 'pepper') {
+                tone(220, .5, 'sawtooth', .22, 0, 1250);
+                tone(440, .4, 'square', .09, .08, 1700);
+                whoosh();
             } else if (name === 'arrival') {
                 // Na corrida 3D a vinheta já entrou no começo da freada (arriveMusic).
                 // Sem ela (outro jogo, arquivo que não veio), fica o bipe de sempre.

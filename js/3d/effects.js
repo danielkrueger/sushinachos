@@ -48,6 +48,11 @@ export function createEffects(scene) {
             for (let i = 0; i < 12; i++) emit(x + spread(0.5), 0.3, 0, spread(2), Math.random() * 1.6, spread(1), '#e6c3a0', 0.4, 0.8, { alpha: 0.45, grow: 1.8 });
         },
         flame(x, y) { emit(x + spread(0.3), y + 0.35 + spread(0.15), 0.35, spread(0.6), 0.4, 7 + Math.random() * 4, Math.random() < 0.5 ? '#ff8a2a' : '#ffd25a', 0.16, 0.28, { glow: 2, grow: -0.6 }); },
+        // Pimenta: fumaça saindo pelos dois lados da cabeça e fogo mais alto que o do turbo.
+        pepper(x, y) {
+            for (const s of [-1, 1]) emit(x + s * 0.36, y + 1.42, 0.05, s * (2.2 + Math.random() * 1.2), 1.3 + Math.random(), 1.2 + spread(0.5), Math.random() < 0.3 ? '#ffb07a' : '#fff4ea', 0.2, 0.5, { alpha: 0.7, grow: 1.7, gravity: -2 });
+            for (let i = 0; i < 2; i++) emit(x + spread(0.34), y + 0.3 + Math.random() * 0.5, 0.35, spread(0.8), 1.2 + Math.random() * 1.5, 4 + Math.random() * 3, ['#ff2f14', '#ff8a2a', '#ffd25a'][Math.floor(Math.random() * 3)], 0.24, 0.32, { glow: 2.2, grow: -0.6 });
+        },
         confetti(x) { emit(x + spread(4), 4.5 + Math.random() * 1.5, spread(3), spread(0.8), -0.6, spread(0.5), ['#e2412c', '#39b54a', '#ffc247', '#d9368a', '#3fa9c9', '#fff6e4'][next % 6], 0.1, 2.6, { gravity: 0.8 }); },
         update(dt, speed, x, y, turbo) {
             items.forEach((p, i) => {

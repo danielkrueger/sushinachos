@@ -1,4 +1,4 @@
-// Runner rules: lanes, jump, slide, turbo, coins, obstacles and collision in world space. No canvas here;
+// Runner rules: lanes, jump, slide, turbo, pepper, coins, obstacles and collision in world space. No canvas here;
 // the 3D scene (js/3d/game.js) draws from this state.
 class RunnerRules {
     constructor(w, h, onGameOver) {
@@ -6,7 +6,7 @@ class RunnerRules {
     }
     start() {
         this.stage=0; this.stageStart=0; this.deliveryBonus=0; this.coasted=0; this.score=0; this.coins=0; this.distance=0; this.speed=19; this.time=0; this.deliveries=0;
-        this.turboTime=0; this.turboCooldown=0;
+        this.turboTime=0; this.turboCooldown=0; this.pepperTime=0; this.plantPepper();
         this.targetLane=1; this.lane=1; this.jump=0; this.jumpVelocity=0; this.slide=0;
         this.sectionIndex=0; this.easySectionsLeft=2; this.lastChallenge=null; this.lastActionSequence=null;
         this.state='playing'; this.objects=[]; this.spawnTimer=1.5; this.arrivalTime=0; this.arrivalDecel=0;
@@ -18,10 +18,12 @@ class RunnerRules {
         this.coasted+=this.distance-this.stageStart-this.stageLength();
         this.stage++;this.stageStart=this.distance;this.objects=[];this.arrivalTime=0;
         this.sectionIndex=0;this.easySectionsLeft=Math.max(1,2-this.stage);this.spawnTimer=1.5;
-        this.jump=0;this.jumpVelocity=0;this.slide=0;this.turboTime=0;this.turboCooldown=0;
+        this.jump=0;this.jumpVelocity=0;this.slide=0;this.turboTime=0;this.turboCooldown=0;this.pepperTime=0;this.plantPepper();
         this.state='playing';this.message=this.destinationKind()==='family'?'Nova entrega!':'Bora voltar pro Sushinachos!';this.messageTime=2;
     }
     stageLength() {return 1500+Math.min(this.stage,4)*250;}
+    // One chili pepper per stage, in the first easy section after this point.
+    plantPepper() {this.pepperAt=this.stageStart+this.stageLength()*(.3+Math.random()*.3);}
     stopAt() {return this.stageStart+this.stageLength()+30;}
     cruiseSpeed() {return Math.min(40,19+this.distance*.004);}
     destinationKind() {return this.stage%2?'pizzeria':'family';}
@@ -59,7 +61,7 @@ class RunnerRules {
     leap() { if(this.jump===0 && this.slide<=0){this.jumpVelocity=8.5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('jump');} }
     duck() {if(this.jump<.1){this.slide=.8;this.jumpVelocity=0;} }
     turbo() {
-        if(this.state!=='playing' || this.turboTime>0 || this.turboCooldown>0) return false;
+        if(this.state!=='playing' || this.turboTime>0 || this.turboCooldown>0 || this.pepperTime>0) return false;
         this.turboTime=3.25; this.turboCooldown=8;
         if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('turbo');
         this.message='TURBO!'; this.messageTime=.9;
@@ -74,6 +76,7 @@ class RunnerRules {
             const lane=pick([0,1,2]), safe=pick([0,1,2].filter(n=>n!==lane));
             add(lane,75,pick(['van','barrier','arch','hole','cactus']));
             for(let i=0;i<5;i++) add(safe,81+i*3,'coin');
+            if(this.distance>=this.pepperAt) {add(safe,99,'pepper');this.pepperAt=Infinity;}
             this.spawnTimer=(52+Math.random()*20)/19;
             return;
         }
@@ -102,10 +105,11 @@ class RunnerRules {
         this.time+=dt;
         this.turboTime=Math.max(0,this.turboTime-dt);
         this.turboCooldown=Math.max(0,this.turboCooldown-dt);
+        this.pepperTime=Math.max(0,this.pepperTime-dt);
         if(this.state==='gameover') {this.crashTime+=dt;this.damageProgress=Math.min(1,this.crashTime/.75);this.impactTime=Math.max(0,this.impactTime-dt);if(this.crashTime>(this.hitObject?.kind==='hole'?1.5:1.15)){this.state='ended';this.onGameOver(this.score);}return;}
         if(this.state==='arriving') {this.arrive(dt);this.updateScore();return;}
         if(this.state!=='playing') return;
-        this.speed=Math.min(50,this.cruiseSpeed()*(this.turboTime>0?1.5:1));const step=this.speed*dt;this.distance+=step;
+        this.speed=Math.min(50,this.cruiseSpeed()*(this.pepperTime>0?1.75:this.turboTime>0?1.5:1));const step=this.speed*dt;this.distance+=step;
         this.physics(dt,15);
         this.spawnTimer-=step/19;
         if(this.spawnTimer<=0){this.spawnRow();}
@@ -115,6 +119,7 @@ class RunnerRules {
                 o.checked=true;
                 if(Math.abs(o.lane-this.lane)<.42) {
                     if(o.kind==='coin') {this.coins+=5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('coin');this.message='+5 SN Coin';this.messageTime=.5;this.onCoin();}
+                    else if(o.kind==='pepper') {o.taken=true;this.pepperTime=4;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('pepper');this.message='PIMENTA! 🌶️';this.messageTime=1.2;}
                     else if(!(((o.kind==='barrier'||o.kind==='hole'||o.kind==='cactus') && this.jump>.7)||(o.kind==='arch'&&this.slide>0))) {if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('damage');this.state='gameover';this.crashTime=0;this.damageProgress=0;this.impactTime=.38;this.damageDirection=o.lane<this.lane?1:-1;this.jump=0;this.jumpVelocity=0;this.slide=0;o.hit=true;o.z=o.kind==='hole'?-.7:.55;this.hitObject=o;this.message='Opa! Vamos de novo?';this.messageTime=2;break;}
                 }
             }
@@ -123,7 +128,7 @@ class RunnerRules {
         if(this.state==='playing'&&this.distance-this.stageStart>=this.stageLength()) {
             // John keeps running into the destination and brakes to stop in front of it.
             this.deliveryBonus+=100;this.state='arriving';this.arrivalTime=0;
-            this.objects=[];this.slide=0;this.turboTime=0;this.targetLane=1;
+            this.objects=[];this.slide=0;this.turboTime=0;this.pepperTime=0;this.targetLane=1;
             this.arrivalDecel=this.speed*this.speed/(2*Math.max(1,this.stopAt()-this.distance));
             this.message=this.destinationKind()==='family'?'A família está esperando!':'Chegando no Sushinachos!';this.messageTime=2;
             if(typeof ChefJohnAudio!=='undefined')ChefJohnAudio.play('coin');

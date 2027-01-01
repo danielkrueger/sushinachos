@@ -636,11 +636,12 @@ const ChefJohnGames = (() => {
         }
         if (run.state !== 'playing') return;
         // O sopro da volta começa um pouco antes, para o tom cair no instante em que o turbo acaba.
-        const pace = run.turboTime > 0.14 ? 'turbo' : run.turboTime > 0 ? 'voltando' : 'normal';
+        const boost = Math.max(run.turboTime, run.pepperTime); // a pimenta usa a mesma música do turbo
+        const pace = boost > 0.14 ? 'turbo' : boost > 0 ? 'voltando' : 'normal';
         if (pace === musicPace) return;
         musicPace = pace;
         if (pace === 'turbo') audio.turboMusic();
-        else if (pace === 'voltando') audio.endTurboMusic(run.turboTime);
+        else if (pace === 'voltando') audio.endTurboMusic(boost);
         else audio.normalMusic();
     }
 
@@ -651,7 +652,7 @@ const ChefJohnGames = (() => {
         const active = runner && currentGame.turboTime > 0;
         const cooldown = runner ? currentGame.turboCooldown : 0;
         const small = btn.querySelector('small');
-        btn.disabled = !runner || isPaused || finished || tutorial || cooldown > 0;
+        btn.disabled = !runner || isPaused || finished || tutorial || cooldown > 0 || currentGame.pepperTime > 0;
         btn.classList.toggle('turbo-active', Boolean(active));
         if (small) small.textContent = active ? `TURBO ${currentGame.turboTime.toFixed(1)}s` : cooldown > 0 ? `${cooldown.toFixed(1)}s` : 'TURBO';
         btn.setAttribute('aria-label', active ? 'Turbo ativado' : cooldown > 0 ? `Turbo recarregando, ${cooldown.toFixed(1)} segundos` : 'Ativar Turbo');

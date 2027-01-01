@@ -110,7 +110,7 @@ test('the sound button silences effects and music and is remembered',async()=>{
 test('the run drives the music by its state',()=>{
  const source=fs.readFileSync('js/main.js','utf8').match(/function followMusic\(\) \{[\s\S]*?\r?\n    \}/)[0],calls=[];
  const log=name=>value=>calls.push(value===undefined?name:`${name} ${typeof value==='string'?value:Math.round(value*100)/100}`);
- const currentGame={state:'playing',stage:0,turboTime:0,distance:0,speed:20,stopAt:()=>30};
+ const currentGame={state:'playing',stage:0,turboTime:0,pepperTime:0,distance:0,speed:20,stopAt:()=>30};
  const scope={currentGame,stage3d:{musicFor:stage=>stage},musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),arriveMusic:log('chega'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
  vm.createContext(scope);vm.runInContext(source+';this.run=followMusic',scope);
  const step=change=>{Object.assign(currentGame,change);scope.run();scope.run();return calls.splice(0);};
@@ -118,6 +118,7 @@ test('the run drives the music by its state',()=>{
  assert.deepEqual(step({turboTime:3.25}),['turbo']);
  assert.deepEqual(step({turboTime:.12}),['volta 0.12']);
  assert.deepEqual(step({turboTime:0}),['normal']);
+ assert.deepEqual(step({pepperTime:4}),['turbo']);assert.deepEqual(step({pepperTime:.1}),['volta 0.1']);assert.deepEqual(step({pepperTime:0}),['normal']);
  assert.deepEqual(step({state:'arriving'}),['normal','chega 3']);
  assert.deepEqual(step({state:'delivery'}),[]);
  assert.deepEqual(step({state:'playing',stage:1}),['start 1']);

@@ -18,7 +18,7 @@ window.SushinachosRun3D = (() => {
         // Cenário pronto para jogar, ou null quando não deu: quem chama avisa o jogador e pode tentar de novo.
         load(host, onLost) {
             if (!loading) {
-                const attempt = import('./game.js?v=20270101-gestos').then(game => game.createStage({
+                const attempt = import('./game.js').then(game => game.createStage({
                     host, quality,
                     onLost: () => { loading = null; onLost(); }
                 }));

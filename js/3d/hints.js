@@ -1,5 +1,6 @@
 // Gestos que ensinam a jogar sem texto: aparecem no primeiro obstáculo de cada tipo que está na faixa do mascote.
 // Só lê o estado das regras; quem age é sempre o jogador.
+const PRIZES = ['coin', 'pepper'];
 const WARN = 1.8; // segundos antes do obstáculo em que o gesto aparece, ainda parado
 // Segundos antes do obstáculo em que o gesto começa a se mexer. O pulo só vence se sair entre 0,65 e 0,12 s antes e o
 // deslize dura 0,8 s: animado antes disso, o gesto ensinaria a agir cedo demais. O desvio vale a qualquer hora.
@@ -8,7 +9,7 @@ const ACT = { up: 0.85, down: 0.95, left: WARN, right: WARN };
 // Lado da faixa livre mais próxima na fileira do obstáculo; prefere a que não tem nada.
 function escape(rules, lane, z) {
     const cost = n => {
-        const row = rules.objects.filter(o => o.lane === n && o.kind !== 'coin' && Math.abs(o.z - z) < 8);
+        const row = rules.objects.filter(o => o.lane === n && !PRIZES.includes(o.kind) && Math.abs(o.z - z) < 8);
         return row.some(o => o.kind === 'van') ? Infinity : row.length * 10 + Math.abs(n - lane);
     };
     const best = [0, 1, 2].filter(n => n !== lane).sort((a, b) => cost(a) - cost(b))[0];
@@ -24,7 +25,7 @@ export function createGuide() {
             if (o.checked || !rules.objects.includes(o)) pending.delete(o);
         }
         if (rules.state !== 'playing' || rules.intro) return null;
-        const next = rules.objects.filter(o => o.kind !== 'coin' && !o.checked && o.lane === rules.targetLane).sort((a, b) => a.z - b.z)[0];
+        const next = rules.objects.filter(o => !PRIZES.includes(o.kind) && !o.checked && o.lane === rules.targetLane).sort((a, b) => a.z - b.z)[0];
         const left = next ? next.z / rules.speed : Infinity;
         if (left > WARN || learned.has(next.kind)) return null;
         pending.add(next);

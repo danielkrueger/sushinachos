@@ -9,6 +9,7 @@ import { createMascot } from './mascot.js';
 import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
 import { createHint } from './hints.js';
+import { createGlance } from './glance.js';
 
 const LANE = 2.1, LEVELS = ['alta', 'media', 'baixa'], STEADY = ['playing', 'arriving'];
 const QUALITY = {
@@ -103,7 +104,8 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     // ---- Partida em cena ----
-    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0;
+    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0, heat = 0;
+    const glance = createGlance();
 
     function resize(w, h) {
         width = w; height = h; camera.aspect = w / h;
@@ -134,14 +136,14 @@ export async function createStage({ host, quality, onLost }) {
         for (const o of rules.objects) {
             if (o.taken || o.z > shared.uFar.value) continue;
             // O portal sobe depois de vencido, para não tapar a câmera que vem atrás.
-            const coin = o.kind === 'coin', lift = o.kind === 'arch' && !o.hit && o.z < 0 ? o.z * o.z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + o.z * 0.12 : 0);
-            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : lift, -o.z), spin, one));
+            const coin = o.kind === 'coin', pepper = o.kind === 'pepper', lift = o.kind === 'arch' && !o.hit && o.z < 0 ? o.z * o.z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + o.z * 0.12 : pepper ? Math.sin(time * 2.6) * 0.7 : 0);
+            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : pepper ? 1.15 + Math.sin(time * 4) * 0.1 : lift, -o.z), spin, one));
         }
         for (const o of Object.values(objects)) o.end();
     }
 
     function animate(dt) {
-        const r = rules, menu = r.intro, x = (r.lane - 1) * LANE * side, shift = (r.targetLane - r.lane) * side, turbo = r.turboTime > 0 && r.state === 'playing';
+        const r = rules, menu = r.intro, x = (r.lane - 1) * LANE * side, shift = (r.targetLane - r.lane) * side, pepper = r.pepperTime > 0 && r.state === 'playing', turbo = pepper || r.turboTime > 0 && r.state === 'playing';
         let y = r.jump, pose = 'run', phase = stride;
         if (menu) pose = 'idle';
         else if (r.state === 'gameover' || r.state === 'ended') {
@@ -154,13 +156,15 @@ export async function createStage({ host, quality, onLost }) {
         stride += dt * (speed ? 9 + speed * 0.34 : 0);
         runner.position.set(x, y, 0); lean = damp(lean, shift, 14, dt); runner.rotation.set(0, Math.PI - lean * 0.45, -lean * 0.16);
         runner.visible = y > -4; shade.position.x = x; shade.visible = y > -0.2; shade.scale.setScalar(Math.max(0.35, 1 - Math.max(0, y) * 0.35));
-        mascot.pose(pose, phase, time, dt);
+        mascot.pose(pose, phase, time, dt, glance(r, dt) * 2.6);
+        // Na pimenta a massa fica vermelha, piscando quando está para acabar.
+        heat = damp(heat, pepper ? (r.pepperTime < 1 ? 0.45 + Math.sin(time * 22) * 0.3 : 0.75) : 0, 10, dt); mascot.heat(heat);
 
         if (r.state === 'playing' && !menu) {
             const foot = Math.floor(stride / Math.PI);
             if (foot !== step && !y && pose === 'run') effects.dust(x + (foot % 2 ? 0.2 : -0.2), 0.3, turbo ? 3 : 1, speed);
             if (pose === 'slide') effects.dust(x, 0.2, 1, speed);
-            if (turbo) effects.flame(x, y);
+            if (pepper) effects.pepper(x, y); else if (turbo) effects.flame(x, y);
             step = foot;
         }
         if (r.state === 'gameover' && !impact) { impact = true; if (r.hitObject.kind !== 'hole') effects.crash(x, 1); }
@@ -169,7 +173,7 @@ export async function createStage({ host, quality, onLost }) {
 
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
         const portrait = camera.aspect < 0.8, back = menu || r.arrivalTime > 0 ? 0 : 1;
-        orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
+        orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, pepper ? 1.25 : turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
         const k = smoothstep(orbit, 0, 1), a = lerp(-2.81, 0, k), radius = lerp(portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
         const height = lerp(1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);

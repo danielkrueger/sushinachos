@@ -156,3 +156,29 @@ test('all 3 games yield equivalent John Coin rates over standard play duration',
  assert.ok(gc.score>=250&&gc.score<=600,`catcher score ${gc.score} out of balanced range`);
  assert.ok(gn.score>=250&&gn.score<=600,`ninja score ${gn.score} out of balanced range`);
 });
+test('each stage plants one pepper in the free lane, clear of obstacles',()=>{
+ const g=game('runner');let seen=0,stages=0;
+ for(let run=0;run<40;run++){
+  g.start();
+  for(let s=0;s<3;s++){
+   let peppers=0;stages++;
+   while(g.state==='playing'){
+    const before=g.objects.length;g.update(.05);
+    if(g.objects.length>before)for(const p of g.objects.filter(o=>o.kind==='pepper'&&!o.seen)){p.seen=true;peppers++;}
+    for(const p of g.objects.filter(o=>o.kind==='pepper'))assert.ok(!g.objects.some(o=>o.lane===p.lane&&!['coin','pepper'].includes(o.kind)&&Math.abs(o.z-p.z)<20),'room around the pepper');
+    g.objects=g.objects.filter(o=>['coin','pepper'].includes(o.kind)||o.z>8);g.objects.filter(o=>o.kind==='pepper'&&o.z<4).forEach(o=>o.checked=true);
+   }
+   assert.ok(peppers<=1);seen+=peppers;
+   while(g.state==='arriving')g.update(.05);g.nextStage();
+  }
+ }
+ assert.ok(seen>=stages*.95,`${seen} peppers in ${stages} stages`);
+});
+test('pepper is faster than the turbo, keeps the speed cap, gives no points and leaves the turbo ready',()=>{
+ const g=game('runner');g.spawnTimer=99;g.update(.01);const cruise=g.cruiseSpeed();
+ g.objects=[{lane:1,z:.1,kind:'pepper',checked:false}];g.update(.02);assert.equal(g.state,'playing');assert.equal(g.coins,0);assert.equal(g.objects[0].taken,true);
+ g.update(.01);assert.ok(Math.abs(g.speed/cruise-1.75)<.01);assert.equal(g.turbo(),false);assert.equal(g.turboCooldown,0);
+ let time=0;while(g.pepperTime>0){g.update(.02);time+=.02;}assert.ok(Math.abs(time-4)<.1);g.update(.02);assert.ok(g.speed<cruise*1.1);assert.equal(g.turbo(),true);
+ const fast=game('runner');fast.distance=fast.stageStart=6000;fast.spawnTimer=99;fast.pepperTime=4;fast.update(.01);assert.equal(fast.speed,50);
+ g.pepperTime=4;g.distance=g.stageStart+g.stageLength()-.1;g.update(.02);assert.equal(g.pepperTime,0);
+});

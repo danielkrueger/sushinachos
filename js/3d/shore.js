@@ -597,8 +597,17 @@ export function createObjects(materials, fine) {
             b.add('hazard', new THREE.SphereGeometry(0.16, 14, 10), '#fff07a', px, 0.98 * size, z + pz);
         }
     };
+    // Pimenta-malagueta gigante com um aro dourado, girando como a moeda.
+    const pepper = () => {
+        const profile = [[0.001, -0.62], [0.035, -0.55], [0.08, -0.4], [0.125, -0.2], [0.165, 0.02], [0.185, 0.2], [0.17, 0.32], [0.1, 0.38], [0.001, 0.39]].map(([r, h]) => new THREE.Vector2(r, h));
+        const bend = geometry => { const p = geometry.attributes.position; for (let i = 0; i < p.count; i++) { const h = 0.4 - p.getY(i); p.setX(i, p.getX(i) + h * h * 0.34 - 0.1); } geometry.computeVertexNormals(); return geometry; };
+        b.add('gloss', bend(new THREE.LatheGeometry(profile, 24)), '#f0121a', x, 0, z);
+        b.add('matte', new THREE.SphereGeometry(0.16, 16, 10), '#2f9438', x - 0.1, 0.37, z, 0, 0, 0, 1, 0.5, 1);
+        b.add('matte', new THREE.CapsuleGeometry(0.035, 0.2, 6, 10), '#4fae3f', x - 0.14, 0.52, z, 0, 0, 0.4);
+        b.add('hazard', new THREE.TorusGeometry(0.74, 0.045, 10, 40), '#ffd23a', x, 0, z);
+    };
     const pools = {};
-    for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10]]) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
+    for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10], ['pepper', pepper, 2]]) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
     return pools;
 }
 
