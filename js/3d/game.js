@@ -82,6 +82,13 @@ export async function createStage({ host, quality, onSlow, onLost }) {
     function setMood(next) {
         mood = next; applyMood(mood, scene, lights, materials, paintSky); rain.mesh.visible = mood.wet > 0; light();
     }
+    // Nas voltas a orla aparece invertida: mar à direita, prédios à esquerda. A imagem inteira é espelhada no CSS;
+    // as faixas (side) e as texturas com texto são viradas de volta, para o jogo responder igual e dar para ler.
+    let side = 1;
+    function setSide(next) {
+        side = next; canvas.style.transform = side < 0 ? 'scaleX(-1)' : '';
+        for (const m of [materials.sign, materials.coin]) for (const t of new Set([m.map, m.emissiveMap])) if (t) { t.repeat.x = side; t.offset.x = side < 0 ? 1 : 0; }
+    }
     const watch = { time: -1.5, frames: 0, slow: 0, last: 0 };
     function watchFrames() {
         const now = performance.now(), real = (now - watch.last) / 1000; watch.last = now;
@@ -127,13 +134,13 @@ export async function createStage({ host, quality, onSlow, onLost }) {
             if (o.taken || o.z > shared.uFar.value) continue;
             // O portal sobe depois de vencido, para não tapar a câmera que vem atrás.
             const coin = o.kind === 'coin', lift = o.kind === 'arch' && !o.hit && o.z < 0 ? o.z * o.z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + o.z * 0.12 : 0);
-            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE, coin ? 1.05 : lift, -o.z), spin, one));
+            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : lift, -o.z), spin, one));
         }
         for (const o of Object.values(objects)) o.end();
     }
 
     function animate(dt) {
-        const r = rules, menu = r.intro, x = (r.lane - 1) * LANE, shift = r.targetLane - r.lane, turbo = r.turboTime > 0 && r.state === 'playing';
+        const r = rules, menu = r.intro, x = (r.lane - 1) * LANE * side, shift = (r.targetLane - r.lane) * side, turbo = r.turboTime > 0 && r.state === 'playing';
         let y = r.jump, pose = 'run', phase = stride;
         if (menu) pose = 'idle';
         else if (r.state === 'gameover' || r.state === 'ended') {
@@ -168,12 +175,12 @@ export async function createStage({ host, quality, onSlow, onLost }) {
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
         // Em pé, a câmera abre um pouco para o lado do mar.
         // A mira passa sempre pelo mascote, para ele não sair do quadro no meio do giro.
-        const ahead = 7 * k * k * k, side = k * k * k;
-        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * side - (portrait ? 0.6 * side : 0) - Math.sin(a) * ahead, lerp(portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
+        const ahead = 7 * k * k * k, open = k * k * k;
+        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
         camera.rotateZ(curve * (calm ? 0 : 22));
         camera.fov = lerp(portrait ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
         // Em tela larga o painel fica à direita: o mascote abre espaço para ele no tutorial e na entrega.
-        const wide = camera.aspect; camera.setViewOffset(wide, 1, wide > 1.3 ? wide * 0.22 * (1 - k) : 0, 0, wide, 1);
+        const wide = camera.aspect; camera.setViewOffset(wide, 1, wide > 1.3 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
         glare.update(camera);
     }
@@ -194,6 +201,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
             // A troca de etapa muda céu e chegada de uma vez: um clarão rápido cobre o corte.
             if (shown >= 0) { fade.classList.remove('go'); void fade.offsetWidth; fade.classList.add('go'); }
             shown = rules.stage; const wanted = MOODS[shown % MOODS.length]; if (wanted !== mood) setMood(wanted);
+            setSide(shown % 2 ? -1 : 1);
         }
         time += dt; shared.uTime.value = calm ? 1 : time;
         placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); canvas.classList.add('on');
@@ -218,7 +226,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
 
     const self = {
         draw, resize, dispose, lost,
-        coin(x, y) { effects.coin(x, y); },
+        coin(x, y) { effects.coin(x * side, y); },
         // Devolve false quando a malha montada não serve para a qualidade pedida e o cenário precisa ser refeito.
         setQuality(name) {
             const target = name === 'auto' ? first : name;

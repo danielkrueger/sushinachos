@@ -7,6 +7,7 @@ window.ChefJohnAudio = (() => {
     // ffmpeg -i corrida.m4a -af "rubberband=tempo=1.15:transients=crisp:pitchq=quality,volume=1.2dB" -c:a aac -b:a 128k -movflags +faststart corrida-turbo.m4a
     const TURBO_TEMPO = 1.15;
     const CRASH_FADE = 0.3;                           // na batida a música some neste tempo
+    const ARRIVAL_DELAY = 0.15, ARRIVAL_FADE = 0.5;   // do começo da freada até a vinheta, e a saída da música
     const GAMEOVER_DELAY = 0.25;                      // da batida até a vinheta: só o bastante para o som de dano aparecer
     const SWAP_SECONDS = 0.03;                        // cruzamento entre as duas versões, para não estalar
     const WHOOSH_PEAK = 0.14;                         // a troca da música acontece no auge do sopro
@@ -107,8 +108,9 @@ window.ChefJohnAudio = (() => {
                 tone(360, .24, 'square', .1, .05, 980);
                 whoosh();
             } else if (name === 'arrival') {
-                // Sem a música da chegada (outro jogo, arquivo que não veio), fica o bipe de sempre.
-                if (!playJingle('arrival')) play('coin');
+                // Na corrida 3D a vinheta já entrou no começo da freada (arriveMusic).
+                // Sem ela (outro jogo, arquivo que não veio), fica o bipe de sempre.
+                if (jingle?.name !== 'arrival' && !playJingle('arrival')) play('coin');
             } else if (name === 'damage') {
                 tone(150, .16, 'sawtooth', .26, 0, 75);
                 vibrate([28, 18, 36]);
@@ -274,6 +276,8 @@ window.ChefJohnAudio = (() => {
     return {
         play, unlock, pause, setMuted, isMuted: () => muted,
         prepareMusic, startMusic, stopMusic,
+        // Sem a vinheta, a música some ao longo de toda a freada.
+        arriveMusic: braking => stopMusic(playJingle('arrival', ARRIVAL_DELAY) ? ARRIVAL_FADE : braking),
         crashMusic: () => { stopMusic(CRASH_FADE); playJingle('gameover', GAMEOVER_DELAY); },
         turboMusic: () => musicTempo(TURBO_TEMPO, WHOOSH_PEAK),
         endTurboMusic: delay => { whoosh(0.4); musicTempo(1, delay); },

@@ -599,7 +599,7 @@ const ChefJohnGames = (() => {
             else if (run.state === 'arriving') {
                 audio.normalMusic();
                 // Freada uniforme até parar: o tempo que falta é o dobro da distância pela velocidade.
-                audio.stopMusic(2 * (run.stopAt() - run.distance) / run.speed);
+                audio.arriveMusic(2 * (run.stopAt() - run.distance) / run.speed);
             } else if (run.state === 'gameover') audio.crashMusic();
         }
         if (run.state !== 'playing') return;

@@ -18,22 +18,22 @@ export const shared = {
 };
 const SUN_BASE = SUN.clone(), LIGHT_BASE = SUN_LIGHT.clone();
 
-// Um ambiente por etapa, na ordem em que a entrega avança. As cores viram uniforms com o mesmo nome;
+// Um ambiente por etapa, na ordem em que a entrega avança: ida, volta, ida, volta. As idas usam uma trilha e as voltas, outra. As cores viram uniforms com o mesmo nome;
 // pares são [longe do sol, perto do sol]. lamps: força das luzes de lojas, postes e lanternas.
 // music: trilha da etapa, um dos nomes de SONGS em js/audio.js.
 export const MOODS = [
     { name: 'Fim de tarde', music: 'corrida', sun: 0.084, density: 0.004, light: ['#ffb869', 4.4], fill: ['#ffb9a0', 1.15], env: 1, lamps: 1, rays: 0.5, wet: 0, uCover: 0.5, uStars: 0, uDeep: 1,
         uFogCool: [0.55, 0.34, 0.36], uFogSun: [0.95, 0.38, 0.16], uMidCool: [0.27, 0.29, 0.5], uMidSun: [0.66, 0.36, 0.33], uTop: [0.05, 0.14, 0.42], uHalo: [0.42, 0.17, 0.05], uCore: [0.9, 0.42, 0.13],
         uCloudDark: [0.34, 0.22, 0.36], uCloudLit: [1.5, 0.68, 0.38], uGround: [0.46, 0.29, 0.19], uDisc: [6, 3.3, 1.2], uRay: [1.25, 0.72, 0.32], uPath: [1.1, 0.34, 0.06], uGlint: [4.8, 2, 0.5], uFoam: [1.5, 1.16, 0.92] },
-    { name: 'Noite na orla', music: 'seaside', sun: 0.15, density: 0.0042, light: ['#a9c4ff', 1.9], fill: ['#ffb27a', 1.3], env: 1.7, lamps: 2.1, rays: 0.15, wet: 0, uCover: 0.56, uStars: 1, uDeep: 0.3,
+    { name: 'Pôr do sol', music: 'seaside', sun: 0.034, density: 0.0042, light: ['#ff8a52', 3.7], fill: ['#e8a0b8', 1.2], env: 1.05, lamps: 1.5, rays: 0.5, wet: 0, uCover: 0.47, uStars: 0.15, uDeep: 0.75,
+        uFogCool: [0.4, 0.2, 0.32], uFogSun: [1.02, 0.27, 0.09], uMidCool: [0.2, 0.15, 0.4], uMidSun: [0.7, 0.22, 0.28], uTop: [0.035, 0.05, 0.26], uHalo: [0.48, 0.13, 0.03], uCore: [0.9, 0.3, 0.07],
+        uCloudDark: [0.24, 0.11, 0.27], uCloudLit: [1.65, 0.42, 0.28], uGround: [0.36, 0.2, 0.18], uDisc: [6.5, 2.3, 0.5], uRay: [1.3, 0.52, 0.2], uPath: [1.15, 0.24, 0.04], uGlint: [5, 1.4, 0.35], uFoam: [1.4, 0.88, 0.78] },
+    { name: 'Noite na orla', music: 'corrida', sun: 0.15, density: 0.0042, light: ['#a9c4ff', 1.9], fill: ['#ffb27a', 1.3], env: 1.7, lamps: 2.1, rays: 0.15, wet: 0, uCover: 0.56, uStars: 1, uDeep: 0.3,
         uFogCool: [0.07, 0.085, 0.18], uFogSun: [0.16, 0.22, 0.38], uMidCool: [0.035, 0.05, 0.14], uMidSun: [0.07, 0.1, 0.23], uTop: [0.01, 0.018, 0.07], uHalo: [0.03, 0.04, 0.07], uCore: [0.1, 0.13, 0.19],
         uCloudDark: [0.04, 0.05, 0.1], uCloudLit: [0.2, 0.24, 0.36], uGround: [0.1, 0.08, 0.1], uDisc: [1.9, 2.05, 2.3], uRay: [0.5, 0.65, 1], uPath: [0.16, 0.24, 0.42], uGlint: [1.5, 1.9, 2.6], uFoam: [0.34, 0.42, 0.6] },
     { name: 'Chuva na orla', music: 'seaside', sun: 0.15, density: 0.006, light: ['#c9d6e6', 1.5], fill: ['#ffd0a8', 0.9], env: 1.15, lamps: 1.8, rays: 0, wet: 1, uCover: 0.28, uStars: 0, uDeep: 0.6,
         uFogCool: [0.33, 0.38, 0.43], uFogSun: [0.46, 0.47, 0.48], uMidCool: [0.24, 0.28, 0.34], uMidSun: [0.33, 0.35, 0.39], uTop: [0.14, 0.17, 0.23], uHalo: [0.05, 0.05, 0.05], uCore: [0.08, 0.08, 0.07],
-        uCloudDark: [0.16, 0.19, 0.24], uCloudLit: [0.44, 0.46, 0.5], uGround: [0.24, 0.24, 0.25], uDisc: [0, 0, 0], uRay: [0, 0, 0], uPath: [0.34, 0.37, 0.4], uGlint: [0.7, 0.76, 0.82], uFoam: [0.8, 0.86, 0.9] },
-    { name: 'Manhã de sol', music: 'corrida', sun: 0.2, density: 0.0028, light: ['#ffe6bf', 4.2], fill: ['#cfe4ff', 1], env: 1, lamps: 0.5, rays: 0.2, wet: 0, uCover: 0.54, uStars: 0, uDeep: 1.7,
-        uFogCool: [0.5, 0.7, 0.84], uFogSun: [0.78, 0.76, 0.68], uMidCool: [0.2, 0.46, 0.78], uMidSun: [0.42, 0.6, 0.8], uTop: [0.04, 0.2, 0.58], uHalo: [0.12, 0.1, 0.06], uCore: [0.45, 0.36, 0.2],
-        uCloudDark: [0.62, 0.68, 0.78], uCloudLit: [1.35, 1.25, 1.12], uGround: [0.5, 0.42, 0.32], uDisc: [5, 4.3, 3], uRay: [1.2, 1, 0.7], uPath: [0.75, 0.72, 0.55], uGlint: [4.5, 4, 3], uFoam: [1.5, 1.5, 1.5] }
+        uCloudDark: [0.16, 0.19, 0.24], uCloudLit: [0.44, 0.46, 0.5], uGround: [0.24, 0.24, 0.25], uDisc: [0, 0, 0], uRay: [0, 0, 0], uPath: [0.34, 0.37, 0.4], uGlint: [0.7, 0.76, 0.82], uFoam: [0.8, 0.86, 0.9] }
 ];
 for (const [key, value] of Object.entries(MOODS[0])) if (key.startsWith('u')) shared[key] = { value: Array.isArray(value) ? new THREE.Color(...value) : value };
 
