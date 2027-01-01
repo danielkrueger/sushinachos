@@ -628,8 +628,8 @@ function crowd(materials, list, chefs) {
         for (const q of [-1, 1]) {
             put(new THREE.CapsuleGeometry(0.1, 0.5, 4, 10), look.short ? skin : pants, q * 0.12 * w, 0.38, 0, look.short ? 0.72 : 1, 1, look.short ? 0.72 : 1); put(new THREE.SphereGeometry(0.12, 12, 8), look.shoes || '#5a3426', q * 0.12, 0.07, 0.05, 1, 0.6, 1.3);
             if (look.short) put(new THREE.CylinderGeometry(0.12, 0.135, 0.34, 12), pants, q * 0.115 * w, 0.66, 0);
-            if (look.dog) { put(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), skin, q * 0.21, 1.06, 0.14); put(new THREE.SphereGeometry(0.07, 10, 8), skin, q * 0.13, 1, 0.3); }
-            else { put(new THREE.CapsuleGeometry(0.062, 0.42, 4, 10), look.short ? skin : shirt, q * 0.3 * w, 1.5, 0); put(new THREE.SphereGeometry(0.09, 12, 10), shirt, q * 0.27 * w, 1.27, 0); put(new THREE.SphereGeometry(0.085, 12, 10), skin, q * 0.3 * w, 1.82, 0); }
+            if (look.dog) { put(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), shirt, q * 0.21, 1.06, 0.14); put(new THREE.SphereGeometry(0.07, 10, 8), skin, q * 0.13, 1, 0.3); }
+            else { put(new THREE.CapsuleGeometry(0.062, 0.42, 4, 10), look.tee ? skin : shirt, q * 0.3 * w, 1.5, 0); put(new THREE.SphereGeometry(0.09, 12, 10), shirt, q * 0.27 * w, 1.27, 0); put(new THREE.SphereGeometry(0.085, 12, 10), skin, q * 0.3 * w, 1.82, 0); }
             put(new THREE.SphereGeometry(0.026, 8, 6), '#2b1a1c', q * 0.08, 1.63, 0.2);
         }
         put(new THREE.CapsuleGeometry(0.23, 0.36, 6, 16), shirt, 0, 1.02, 0, w, 1, w); put(new THREE.SphereGeometry(0.215, 18, 14), skin, 0, 1.6, 0);
@@ -730,12 +730,12 @@ export function createRestaurant(materials) {
     for (let k = 0; k <= 10; k++) b.add('glow', new THREE.SphereGeometry(0.055, 8, 6), ['#ffe2a8', '#ff8a5c', '#ffd24d'][k % 3], R + k * 0.4, 3.15 - Math.sin(k / 10 * Math.PI) * 0.32, 0.9);
     // Os donos recebem o mascote: Juliano com a esposa, os dois filhos e o cachorrinho; Jean do outro lado, com a cozinha.
     // O grupo gira meia volta para olhar a rua, então aqui x e z entram com o sinal trocado.
-    const white = '#fbf8f2', home = { owner: true, short: true, shoes: '#f4f1ea' }, people = [
-        [2.2, -3, 1.88, white, '#241a17', { ...home, wide: 1.25, beard: '#2b1f1b', pants: '#e9e6df' }],
-        [1.2, -3.3, 1.7, white, '#c79a5c', { ...home, long: true, pants: '#e3c9a0', dog: '#fff6e8' }],
-        [2.85, -3.3, 1.74, white, '#33221b', { ...home, fringe: true, pants: '#f1efe9' }],
-        [1.7, -4, 1.28, white, '#a87a4a', { ...home, long: true, pants: '#f1efe9' }],
-        [-1.95, -3.6, 1.84, '#1d2440', '#4a3526', { owner: true, wide: 1.1, beard: '#7a5236', cap: '#f4f4f2', chain: '#e8c25a', pants: '#20222b', shoes: '#f7f7f5' }],
+    const white = '#fbf8f2', home = { owner: true, shoes: '#f4f1ea' }, people = [
+        [2.2, -3, 1.88, '#2c4078', '#241a17', { ...home, tee: true, short: true, wide: 1.25, beard: '#2b1f1b', pants: '#6d7480' }],
+        [1.2, -3.3, 1.7, '#f0d9a8', '#c79a5c', { ...home, long: true, pants: '#3f6ea8', dog: '#fff6e8' }],
+        [2.85, -3.3, 1.74, '#a3abb5', '#33221b', { ...home, fringe: true, pants: '#2f3f6e' }],
+        [1.7, -4, 1.28, '#b78be0', '#a87a4a', { ...home, long: true, pants: '#5b4a8a' }],
+        [-1.95, -3.6, 1.84, white, '#4a3526', { owner: true, tee: true, wide: 1.1, beard: '#7a5236', cap: '#f4f4f2', chain: '#d99a1c', pants: '#20222b', shoes: '#f7f7f5' }],
         [-2.7, -3.1, 1.7, '#fffaf0', '#3b2a20'], [-3.35, -3.4, 1.78, '#e2412c', '#2b1a14']];
     const groups = [0, 1].map(k => crowd(materials, people.filter((_, i) => i % 2 === k), true)); const team = new THREE.Group(); team.add(...groups); team.rotation.y = Math.PI; team.position.y = 0.17; // em cima da calçada
     root.add(b.build(materials), team); root.scale.x = -1;

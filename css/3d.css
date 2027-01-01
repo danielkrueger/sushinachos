@@ -57,7 +57,8 @@
 #game-screen.is-3d ~ #delivery-overlay { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: flex-end; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
 #game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) .runner-controls { display: none; }
 
-@media (min-width: 900px) and (min-height: 560px) {
+/* Cartão ao lado do mascote. createStage (js/3d/game.js, aside) usa estes mesmos limites para enquadrar a câmera. */
+@media (min-width: 900px) and (min-height: 560px), (min-width: 760px) and (min-height: 560px) and (orientation: landscape) {
     #game-screen.is-3d .tutorial-overlay, #game-screen.is-3d ~ #delivery-overlay { justify-content: flex-end; align-items: center; padding-right: 5%; }
 }
 @media (max-height: 500px) and (orientation: landscape) {

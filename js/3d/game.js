@@ -106,11 +106,13 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     // ---- Partida em cena ----
-    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0, heat = 0, turned = 0;
+    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0, heat = 0, turned = 0, aside = false;
     const glance = createGlance();
 
     function resize(w, h) {
         width = w; height = h; camera.aspect = w / h;
+        // Mesmos limites do css/3d.css: o cartão fica ao lado do mascote ou embaixo dele.
+        aside = h >= 560 && (w >= 900 || w >= 760 && w > h) || h <= 500 && w > h;
         // Sol sempre sobre o mar: bem à esquerda em tela larga, perto da borda em tela estreita. 21 graus é a posição original do céu.
         const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(w / h < 0.8 ? 34 : 26)) * w / h);
         sunSide = THREE.MathUtils.degToRad(21) - Math.min(THREE.MathUtils.degToRad(32), half * 0.97) - (w / h < 0.8 ? 0.05 : 0);
@@ -178,20 +180,20 @@ export async function createStage({ host, quality, onLost }) {
         effects.update(dt, speed, x, y, turbo); rain.update(time, r.distance, speed);
 
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
-        const portrait = camera.aspect < 0.8, back = menu || r.arrivalTime > 0 ? 0 : 1;
+        const portrait = camera.aspect < 0.8, low = portrait || !aside, back = menu || r.arrivalTime > 0 ? 0 : 1;
         orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
-        const k = smoothstep(orbit, 0, 1), a = lerp(home ? 0.16 : -2.81, 0, k), radius = lerp(home ? portrait ? 8 : 6.6 : portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
+        const k = smoothstep(orbit, 0, 1), a = lerp(home ? 0.16 : -2.81, 0, k), radius = lerp(home ? low ? 8 : 6.6 : low ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
         const height = lerp(home ? 1.9 : 1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
         // Em pé, a câmera abre um pouco para o lado do mar.
         // A mira passa sempre pelo mascote, para ele não sair do quadro no meio do giro.
         const ahead = 7 * k * k * k, open = k * k * k;
-        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? portrait ? 0.35 : 1.75 : portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
+        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? low ? 0.35 : 1.75 : low ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
         camera.rotateZ(curve * (calm ? 0 : 22));
-        camera.fov = lerp(home ? portrait ? 64 : 44 : portrait ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
-        // Em tela larga o painel fica à direita: o mascote abre espaço para ele no tutorial e na entrega.
-        const wide = camera.aspect; camera.setViewOffset(wide, 1, wide > 1.3 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);
+        camera.fov = lerp(home ? low ? 64 : 44 : low ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
+        // Com o cartão à direita, o mascote abre espaço para ele no tutorial e na entrega.
+        const wide = camera.aspect; camera.setViewOffset(wide, 1, aside && wide > 1 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
         glare.update(camera);
     }
