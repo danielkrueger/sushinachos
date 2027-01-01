@@ -35,3 +35,16 @@ test('the statistics script is on the page and only sends from the published add
  const domains=tag.match(/data-domains="([^"]+)"/)[1].split(',');
  assert.ok(domains.includes('sushinachos.botweb.click'));assert.ok(!domains.some(d=>/localhost|127\.|192\./.test(d)));
 });
+
+test('the restaurant gets an empty lot instead of covering the houses behind it', () => {
+    const css = fs.readFileSync('css/home.css', 'utf8'), js = fs.readFileSync('js/home.js', 'utf8');
+    // A imagem da rua tem dez casas e largura de 5,376 alturas: o vão mede quatro casas, como o restaurante.
+    assert.match(css, /\.layer-houses\.lot \{ mask: [^}]*var\(--houses\) \* 2\.1504/);
+    assert.match(js, /wide = tileHouses \* 0\.4/);
+    assert.match(js, /classList\.toggle\('lot', near\)/);
+});
+
+test('the cover of the big game card keeps to its own row in Safari', () => {
+    const rule = css.match(/\.game-btn\[data-game=runner\] \.game-cover \{ grid-area[^}]*\}/)[0];
+    assert.match(rule, /align-self: stretch; height: auto;/);
+});
