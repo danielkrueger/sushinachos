@@ -51,3 +51,7 @@ test('Three.js is vendored at a fixed version, without a CDN',()=>{
  for(const target of Object.values(imports)){assert.match(target,/^\.\/js\/3d\/vendor\/three-\d+\.\d+\.\d+\//);assert.ok(fs.existsSync(target));}
  for(const file of own)assert.doesNotMatch(fs.readFileSync(file,'utf8'),/https?:\/\//,file);
 });
+test('the 3D canvas leaves its visibility to the stylesheet, so it never covers the other games',()=>{
+ assert.match(fs.readFileSync('js/3d/game.js','utf8'),/canvas\.style\.display = ''/);
+ assert.match(fs.readFileSync('css/3d.css','utf8'),/^\.r3-canvas, \.r3-hud \{ display: none; \}/m);
+});

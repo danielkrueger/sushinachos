@@ -44,6 +44,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
     const renderer = new THREE.WebGLRenderer({ antialias: level === 'baixa', powerPreference: 'high-performance' });
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
     const canvas = renderer.domElement, hud = document.createElement('div'), $ = s => hud.querySelector(s);
+    canvas.style.display = ''; // o Three.js grava display:block aqui, e o 3D cobriria os outros jogos
     canvas.className = 'r3-canvas'; hud.className = 'r3-hud'; hud.innerHTML = HUD; hud.hidden = true; host.prepend(canvas, hud);
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(55, 1, 0.2, 1200);
 
