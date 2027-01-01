@@ -73,8 +73,8 @@ export function worldMaterial(material) {
                 #endif
                 mvPosition = modelMatrix * mvPosition;
                 // O restaurante fecha a rua: árvores, fios e postes que cairiam dentro dele descem inteiros para baixo do chão.
-                // anchor é o lugar de cada objeto no trecho. O próprio restaurante é um grupo espelhado (determinante negativo) e fica de fora.
-                if (determinant(mat3(modelMatrix)) > 0. && mvPosition.y > .3 && anchor.x < 6.6 && anchor.x > -9.6 && modelMatrix[3].z + anchor.y < uEnd - (anchor.x > 5. ? 4.4 : 0.)) mvPosition.y -= 60.;
+                // As lojas somem 4,6 m antes, para nenhum toldo encostar na fachada. anchor é o lugar de cada objeto no trecho. O próprio restaurante é um grupo espelhado (determinante negativo) e fica de fora.
+                if (determinant(mat3(modelMatrix)) > 0. && mvPosition.y > .3 && anchor.x < 8. && anchor.x > -9.6 && modelMatrix[3].z + anchor.y < uEnd + (anchor.x > 5. ? 4.6 : 0.)) mvPosition.y -= 60.;
                 mvPosition = bendWorld(mvPosition);
                 vRay = mvPosition.xyz - cameraPosition;
                 mvPosition = viewMatrix * mvPosition;

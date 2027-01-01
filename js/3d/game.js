@@ -182,7 +182,8 @@ export async function createStage({ host, quality, onLost }) {
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
         const portrait = camera.aspect < 0.8, low = portrait || !aside, back = menu || r.arrivalTime > 0 ? 0 : 1;
         orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
-        const k = smoothstep(orbit, 0, 1), a = lerp(home ? 0.16 : -2.81, 0, k), radius = lerp(home ? low ? 8 : 6.6 : low ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
+        // No restaurante, quanto mais estreita a tela, mais longe a câmera: a família inteira precisa caber.
+        const k = smoothstep(orbit, 0, 1), a = lerp(home ? 0.16 : -2.81, 0, k), radius = lerp(home ? low ? 8 * THREE.MathUtils.clamp(0.57 / camera.aspect, 1, 1.4) : 6.6 * THREE.MathUtils.clamp(1.85 / camera.aspect, 1, 1.5) : low ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
         const height = lerp(home ? 1.9 : 1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }

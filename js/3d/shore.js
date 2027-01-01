@@ -196,7 +196,9 @@ function wiring(b, length, span) {
     const step = length / 16;
     for (const [dx, y] of [[-0.65, 8.28], [0, 8.28], [0.65, 8.28], [0, 6.7]]) for (let i = 0; i < 16; i++) {
         const z1 = -i * step, y1 = y - sag(z1), y2 = y - sag(z1 - step);
-        b.box('matte', '#2a2528', 0.025, 0.025, Math.hypot(step, y2 - y1), x + dx, (y1 + y2) / 2, z1 - step / 2, Math.atan2(y2 - y1, step), 0, 0);
+        // Cada pedaço conta junto com o próximo poste: sem ele, o fio some inteiro em vez de ficar solto no ar.
+        const pole = -span / 2 - span * Math.ceil((step / 2 - z1 - span / 2) / span);
+        b.at(x, pole, () => b.box('matte', '#2a2528', 0.025, 0.025, Math.hypot(step, y2 - y1), x + dx, (y1 + y2) / 2, z1 - step / 2, Math.atan2(y2 - y1, step), 0, 0));
     }
 }
 
@@ -383,11 +385,11 @@ export function createChunk(materials, number, fine) {
     // Poucos guarda-sóis, para não tapar o reflexo do sol na água.
     for (let i = 0; i < 2; i++) parasol(b, -10.5 - rand() * 1.9, -8 - i * 24 - rand() * 5, i + variant);
     // ---- Lado do comércio ----
-    for (let i = 0; i < 5; i++) building(b, rand, -(i + 0.5) * 9.6, 8.7 + rand() * 0.5, variant * 5 + i);
-    for (const z of [-9.6, -28.8, -48]) {
+    for (let i = 0; i < 5; i++) b.at(7, -(i + 0.5) * 9.6, () => building(b, rand, -(i + 0.5) * 9.6, 8.7 + rand() * 0.5, variant * 5 + i));
+    for (const z of [-9.6, -28.8, -48]) b.at(4.35, z, () => {
         b.round('matte', '#b5603a', 0.8, 0.6, 0.8, 0.06, 4.35, 0.42, z);
         bush(b, rand, 4.35, 0.95, z, 0.52, '#ff6a8a'); bush(b, rand, 4.2, 0.84, z + 0.22, 0.34, '#ffc247');
-    }
+    });
     wiring(b, L, 24);
     tower(b, 21, -12 - rand() * 6, 9 + number % 3, ['#8fb0d8', '#d9b48c', '#9cc4bd'][number % 3]);
     if (number % 2 === 0) tower(b, 24, -36, 7 + number, '#c9d3dc');
@@ -688,6 +690,11 @@ export function createRestaurant(materials) {
     // Calçada com a faixa tátil e o meio-fio.
     b.box('matte', '#b9b4ae', 18, 0.17, 4.4, 1.2, 0.085, 2.2); b.box('matte', '#b5564a', 18, 0.02, 0.42, 1.2, 0.18, 3.1); b.box('matte', '#f2ede2', 18, 0.2, 0.2, 1.2, 0.1, 4.45);
     b.box('matte', '#8a4a34', W, 0.06, 2, mid, 0.2, 0.9);
+    // À esquerda, um respiro calçado e o prédio claro recuado, para o restaurante não se misturar com as lojas.
+    b.box('matte', '#b9b4ae', 12, 0.12, 16, L - 6.3, 0.06, 7.9); b.round('wall', '#e9e4da', 12, 4.4, 5, 0.06, L - 7.4, 2.2, -4.2); b.round('wall', '#cfc8bb', 12.3, 0.25, 5.3, 0.05, L - 7.4, 4.5, -4.2);
+    for (const x of [-3.2, -6.4, -9.6]) { b.box('matte', '#8b8f96', 1.5, 1.1, 0.08, L + x, 2.6, -1.68); b.box('glass', '#ffffff', 1.34, 0.94, 0.1, L + x, 2.6, -1.66); }
+    b.box('wall', lime, 0.3, 1, 5.6, L - 0.45, 0.5, 1.6); b.round('matte', '#b5603a', 0.8, 0.6, 0.8, 0.06, L - 1.5, 0.42, 0.6);
+    for (const [x, h, r] of [[0, 1.7, 0.13], [-0.28, 0.7, 0.09], [0.28, 0.9, 0.09]]) b.add('matte', new THREE.CapsuleGeometry(r, h, 4, 10), '#3f8a44', L - 1.5 + x, 0.75 + h / 2, 0.6);
     // Salão recuado e andar de vidro.
     pane(mid, 1.5, -1.5, W, 2.6, 0, 340, 1024, 420); b.box('matte', '#7a4028', W, 0.08, 1.7, mid, 0.2, -0.7); b.box('matte', '#1f7a4a', W, 0.34, 0.1, mid, 2.5, 0.02);
     for (const x of [L, R]) b.box('wall', pink, 0.14, 2.8, 1.6, x, 1.4, -0.75);
@@ -733,7 +740,7 @@ export function createRestaurant(materials) {
     const white = '#fbf8f2', home = { owner: true, shoes: '#f4f1ea' }, people = [
         [2.2, -3, 1.88, '#2c4078', '#241a17', { ...home, tee: true, short: true, wide: 1.25, beard: '#2b1f1b', pants: '#6d7480' }],
         [1.2, -3.3, 1.7, '#f0d9a8', '#c79a5c', { ...home, long: true, pants: '#3f6ea8', dog: '#fff6e8' }],
-        [2.85, -3.3, 1.74, '#a3abb5', '#33221b', { ...home, fringe: true, pants: '#2f3f6e' }],
+        [2.75, -3.3, 1.74, '#a3abb5', '#33221b', { ...home, fringe: true, pants: '#2f3f6e' }],
         [1.7, -4, 1.28, '#b78be0', '#a87a4a', { ...home, long: true, pants: '#5b4a8a' }],
         [-1.95, -3.6, 1.84, white, '#4a3526', { owner: true, tee: true, wide: 1.1, beard: '#7a5236', cap: '#f4f4f2', chain: '#d99a1c', pants: '#20222b', shoes: '#f7f7f5' }],
         [-2.7, -3.1, 1.7, '#fffaf0', '#3b2a20'], [-3.35, -3.4, 1.78, '#e2412c', '#2b1a14']];
