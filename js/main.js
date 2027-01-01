@@ -26,6 +26,7 @@ const ChefJohnGames = (() => {
 
     // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas; null = corrida 2D
+    let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
     let runnerTicket = 0;          // descarta a espera de um cenário quando o jogador já saiu ou trocou de modo
 
     // ---- Campaigns state (window.ChefJohnCampaigns, backend may be absent) ----
@@ -393,8 +394,33 @@ const ChefJohnGames = (() => {
     }
 
     // ---- Keyboard handler ----
+    // Fim de jogo no teclado: setas para cima e para baixo percorrem os botões, e o Enter vale "Jogar de Novo" se nada mais for escolhido.
+    function handleGameOverKey(e) {
+        if (!['ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) return;
+        const overlay = document.getElementById('gameover-overlay');
+        if (overlay.classList.contains('hidden')) return;
+        const inside = overlay.contains(document.activeElement);
+        if (['coupon-modal', 'register-modal'].some(id => !document.getElementById(id).classList.contains('hidden'))) {
+            // Um aviso aberto por cima não pode acionar o botão que ficou atrás dele.
+            if (inside) e.preventDefault();
+            return;
+        }
+        // Tecla ainda apertada da corrida não escolhe nada.
+        if (e.repeat || performance.now() - gameOverAt < 500) { e.preventDefault(); return; }
+        const retry = document.getElementById('retry-btn');
+        if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter' && !inside) { e.preventDefault(); retry.click(); }
+            return;
+        }
+        e.preventDefault();
+        const buttons = [...overlay.querySelectorAll('button')].filter(b => b.offsetParent);
+        const from = buttons.indexOf(inside ? document.activeElement : retry);
+        buttons[(from + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus();
+    }
+
     function handleKeyDown(e) {
-        if (!currentGame || finished || tutorial) return;
+        if (finished) { handleGameOverKey(e); return; }
+        if (!currentGame || tutorial) return;
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
         if (e.repeat && currentGameType === 'runner') return;
         if (e.key === 'Escape') {
@@ -610,6 +636,8 @@ const ChefJohnGames = (() => {
 
         handlePostGamePlayerFlow(score);
         document.getElementById('gameover-overlay').classList.remove('hidden');
+        gameOverAt = performance.now();
+        document.getElementById('retry-btn').focus({ preventScroll: true });
     }
 
     // ============================================================
