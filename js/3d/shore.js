@@ -7,7 +7,6 @@ import * as tex from './textures.js';
 import { worldMaterial, shared, BEND, FOG } from './atmosphere.js';
 
 export const CHUNK = 48;
-const LANE = 2.1;
 
 export function createMaterials() {
     const std = o => worldMaterial(new THREE.MeshStandardMaterial(o));
@@ -55,6 +54,22 @@ export class Batch {
     round(material, color, w, h, d, r, x, y, z, rx, ry, rz) {
         const g = Math.min(w, h, d) < (this.fine ? 0.13 : 0.3) ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r);
         return this.add(material, g, color, x, y, z, rx, ry, rz);
+    }
+    // Versão repetível: uma malha instanciada por material, com até max cópias.
+    instances(materials, max) {
+        const group = this.build(materials), meshes = group.children.map(m => {
+            const i = new THREE.InstancedMesh(m.geometry, m.material, max);
+            i.castShadow = m.castShadow; i.receiveShadow = m.receiveShadow; i.frustumCulled = false; i.count = 0;
+            i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return i;
+        });
+        group.clear(); group.add(...meshes);
+        let used = 0;
+        return {
+            group,
+            begin() { used = 0; },
+            put(matrix) { if (used < max) { for (const m of meshes) m.setMatrixAt(used, matrix); used++; } },
+            end() { for (const m of meshes) { m.count = used; m.visible = used > 0; m.instanceMatrix.needsUpdate = true; } }
+        };
     }
     build(materials) {
         const group = new THREE.Group();
@@ -253,8 +268,7 @@ function parasol(b, x, z, i) {
 }
 
 export function createChunk(materials, number, fine) {
-    // O trecho -1 fica atrás da câmera; a variação usa um índice sempre positivo.
-    const variant = number + 7, b = new Batch(fine), rand = tex.random(900 + variant * 17), L = CHUNK;
+    const variant = number + 6, b = new Batch(fine), rand = tex.random(900 + variant * 17), L = CHUNK;
     // ---- Pisos ----
     floor(b, 'road', '#ffffff', -3.4, 3.4, 0, 0, L, 4, 4);
     floor(b, 'walk', '#ffffff', 3.62, 6.9, 0.14, 0.14, L, 3.3, 3.2);
@@ -298,9 +312,7 @@ export function createChunk(materials, number, fine) {
         bush(b, rand, 4.35, 0.95, z, 0.52, '#ff6a8a'); bush(b, rand, 4.2, 0.84, z + 0.22, 0.34, '#ffc247');
     }
     papelPicado(b, -14); papelPicado(b, -38);
-    const group = b.build(materials);
-    group.position.z = -number * CHUNK;
-    return group;
+    return b.build(materials);
 }
 
 // ---- Mar, espuma e morros: uma vez só, não se repetem ----
@@ -310,7 +322,7 @@ export function createSea(scene) {
         uniforms,
         vertexShader: 'varying vec3 vWorld; void main() { vec4 p = modelMatrix * vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
         fragmentShader: `${FOG}
-            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel; varying vec3 vWorld;
+            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve; varying vec3 vWorld;
             void main() {
                 vec2 p = vec2(vWorld.x, vWorld.z - uTravel);
                 vec3 ray = vWorld - cameraPosition; float d = length(ray); vec3 view = ray / d;
@@ -321,7 +333,7 @@ export function createSea(scene) {
                 vec3 n = normalize(vec3(slope.x, 1.25, slope.y));
                 float fresnel = .04 + .96 * pow(1. - max(dot(n, -view), 0.), 4.);
                 vec3 r = reflect(view, n); r.y = abs(r.y) + .01; r = normalize(r);
-                vec3 sky = textureLod(uSky, vec2(atan(r.z, r.x) * .15915494 + .5, asin(r.y) * .31830989 + .5), 0.).rgb;
+                vec3 sky = textureLod(uSky, vec2(atan(skyDirection(r).z, skyDirection(r).x) * .15915494 + .5, asin(r.y) * .31830989 + .5), 0.).rgb;
                 float shore = smoothstep(-75., -14., vWorld.x);
                 vec3 deep = mix(vec3(.012, .11, .17), vec3(.05, .36, .36), shore * .9);
                 deep += vec3(.06, .14, .11) * max(slope.x + .2, 0.);
@@ -329,7 +341,9 @@ export function createSea(scene) {
                 // Brilho do sol quebrado em pontos pela inclinação das ondas.
                 float spark = pow(max(dot(r, uSun), 0.), 190.);
                 color += vec3(9., 5., 2.) * spark;
-                gl_FragColor = vec4(applyHaze(color, ray), 1.);
+                // Atrás da rua não há mar: some na névoa quando a ladeira esconde a pista.
+                float ahead = max(0., -vWorld.z), land = smoothstep(-14., 10., vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012));
+                gl_FragColor = vec4(mix(applyHaze(color, ray), applyHaze(color, ray * 6.), land), 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`
@@ -367,6 +381,7 @@ export function createSea(scene) {
 }
 
 export function createHills(scene) {
+    const group = new THREE.Group(); scene.add(group);
     const noise = tex.tileNoise(301, 4, 5), material = worldMaterial(new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
     material.onBeforeCompile = (base => shader => { base(shader); shader.vertexShader = shader.vertexShader.replace('bendWorld(modelMatrix * mvPosition)', '(modelMatrix * mvPosition)'); })(material.onBeforeCompile);
     material.customProgramCacheKey = () => 'hills';
@@ -378,23 +393,24 @@ export function createHills(scene) {
             p.setY(i, y); const c = low.clone().lerp(high, noise(u * 4, v * 4)); colors.push(c.r, c.g, c.b);
         }
         g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, material); m.position.set(x, -1.5, z); scene.add(m);
+        const m = new THREE.Mesh(g, material); m.position.set(x, -1.5, z); group.add(m);
     };
     ridge(95, -235, 260, 90, 52, 0.13); ridge(20, -330, 340, 90, 50, 0.61); ridge(-275, -400, 230, 70, 30, 0.37);
+    return group;
 }
 
-// ---- Objetos de jogo usados na cena parada ----
-export function createProps(materials) {
-    const b = new Batch();
-    const coin = (lane, z, turn) => {
-        const x = (lane - 1) * LANE, y = 1.05;
+// ---- Objetos de jogo: um modelo por tipo, na origem, com a frente voltada para a câmera ----
+export function createObjects(materials, fine) {
+    let b;
+    const x = 0, z = 0;
+    const coin = () => {
+        const y = 0, turn = 0;
         for (const s of [0, Math.PI]) b.add('coin', new THREE.CircleGeometry(0.3, 28), '#ffffff', x + Math.sin(turn + s) * 0.045, y, z + Math.cos(turn + s) * 0.045, 0, turn + s, 0);
         b.add('metal', new THREE.TorusGeometry(0.31, 0.055, 10, 32), '#ffb52e', x, y, z, 0, turn, 0);
     };
-    for (let i = 0; i < 6; i++) coin(1, -5.5 - i * 2.6, 0.35 + i * 0.3);
     // Cacto em vaso de barro.
-    const cactus = (lane, z) => {
-        const x = (lane - 1) * LANE, part = (r, len, px, py, rz = 0) => {
+    const cactus = () => {
+        const part = (r, len, px, py, rz = 0) => {
             b.add('matte', new THREE.CapsuleGeometry(r, len, 8, 20), '#3f9a4a', px, py, z, 0, 0, rz);
             for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5; b.add('matte', new THREE.CapsuleGeometry(r * 0.17, len, 3, 6), '#66bd58', px + Math.cos(a) * r * 0.94 * Math.cos(rz), py + Math.cos(a) * r * 0.94 * Math.sin(rz), z + Math.sin(a) * r * 0.94, 0, 0, rz); }
         };
@@ -406,15 +422,15 @@ export function createProps(materials) {
         }
     };
     // Cavalete de bambu: pular.
-    const barrier = (lane, z) => {
-        const x = (lane - 1) * LANE, cane = (len, px, py, pz, rx, ry, rz, r = 0.055) => b.add('gloss', new THREE.CylinderGeometry(r, r, len, 12), '#e0b04a', px, py, pz, rx, ry, rz);
+    const barrier = () => {
+        const cane = (len, px, py, pz, rx, ry, rz, r = 0.055) => b.add('gloss', new THREE.CylinderGeometry(r, r, len, 12), '#e0b04a', px, py, pz, rx, ry, rz);
         for (const s of [-1, 1]) { cane(1.05, x + s * 0.74, 0.5, z + 0.14, -0.28, 0, 0); cane(1.05, x + s * 0.74, 0.5, z - 0.14, 0.28, 0, 0); }
         for (const y of [0.36, 0.84]) { cane(1.8, x, y, z + 0.1, 0, 0, Math.PI / 2); for (let k = 0; k < 5; k++) b.add('gloss', new THREE.TorusGeometry(0.057, 0.012, 6, 16), '#a87422', x - 0.72 + k * 0.36, y, z + 0.1, 0, Math.PI / 2, 0); }
         for (let k = 0; k < 6; k++) b.box('matte', k % 2 ? '#fff2d4' : '#e2412c', 0.28, 0.34, 0.035, x - 0.7 + k * 0.28, 0.6, z + 0.15);
     };
     // Food truck de sushi: desviar.
-    const truck = (lane, z) => {
-        const x = (lane - 1) * LANE, back = z;
+    const van = () => {
+        const back = z;
         b.round('gloss', '#e2412c', 1.72, 1.95, 3.5, 0.16, x, 1.42, back - 1.75);
         b.round('gloss', '#fff0d2', 1.76, 0.42, 3.54, 0.1, x, 0.86, back - 1.75);
         b.round('gloss', '#b82a20', 1.66, 0.14, 3.3, 0.06, x, 2.44, back - 1.75);
@@ -433,6 +449,41 @@ export function createProps(materials) {
         for (let k = 0; k < 5; k++) b.add('matte', new THREE.TorusGeometry(0.37, 0.022, 6, 20, Math.PI), '#ffd0ae', x, 3.03, back - 1.0 - k * 0.3, 0, 0.3, 0, 1.17, 0.52, 1);
         b.add('matte', new THREE.CylinderGeometry(0.44, 0.44, 0.26, 24), '#1d2b22', x, 2.9, back - 1.6, Math.PI / 2, 0, 0, 1.02, 1, 0.82);
     };
-    truck(2, -11); cactus(0, -7.5); barrier(0, -17); truck(0, -33); cactus(2, -27);
+    // Portal de bambu com cortina noren: deslizar por baixo.
+    const arch = () => {
+        for (const s of [-1, 1]) { b.add('gloss', new THREE.CylinderGeometry(0.075, 0.085, 2.95, 12), '#c8352b', x + s * 0.88, 1.47, z); b.add('matte', new THREE.CylinderGeometry(0.13, 0.15, 0.22, 12), '#2b1a1c', x + s * 0.88, 0.11, z); }
+        b.round('gloss', '#c8352b', 2.2, 0.16, 0.2, 0.05, x, 2.72, z); b.round('matte', '#2b1a1c', 2.45, 0.12, 0.3, 0.05, x, 2.92, z);
+        for (let k = 0; k < 4; k++) {
+            b.box('matte', k % 2 ? '#fff2d4' : '#26304f', 0.415, 1.3, 0.03, x - 0.645 + k * 0.43, 1.99, z + 0.02);
+            // Seta para baixo em cada pano.
+            const c = k % 2 ? '#26304f' : '#fff2d4', ax = x - 0.645 + k * 0.43;
+            b.box('matte', c, 0.07, 0.42, 0.012, ax, 2.05, z + 0.042);
+            for (const s of [-1, 1]) b.box('matte', c, 0.07, 0.25, 0.012, ax + s * 0.075, 1.84, z + 0.042, 0, 0, s * -0.75);
+        }
+    };
+    // Buraco: miolo escuro, asfalto quebrado na borda e cones pequenos de aviso. Pular.
+    const hole = () => {
+        const rim = [[-.95, .1], [-.64, .04], [-.42, -.13], [-.05, .03], [.2, -.08], [.48, .12], [.87, .03], [.78, .4], [1, .66], [.78, .88], [.9, 1.25], [.56, 1.39], [.3, 1.28], [0, 1.54], [-.24, 1.33], [-.64, 1.45], [-.82, 1.12], [-1, .93], [-.82, .58]];
+        const flat = (scale, color, y) => { const shape = new THREE.Shape(rim.map(([px, pz]) => new THREE.Vector2(px * scale, (pz - 0.7) * scale))); b.add('paint', new THREE.ShapeGeometry(shape), color, x, y, z - 0.7, -Math.PI / 2); };
+        flat(1.1, '#8d8582', 0.012); flat(1, '#2a2226', 0.018); flat(0.84, '#070509', 0.024);
+        rim.forEach(([px, pz], i) => b.add('matte', new THREE.DodecahedronGeometry(0.09 + (i % 3) * 0.035), i % 2 ? '#6b6468' : '#544d54', x + px * 1.04, 0.02, z - pz, i, i * 2, 0, 1.2, 0.6, 1));
+        for (const s of [-1, 1]) { b.add('gloss', new THREE.ConeGeometry(0.12, 0.42, 14), '#ff6a1f', x + s * 0.93, 0.23, z + 0.12); b.add('matte', new THREE.CylinderGeometry(0.062, 0.082, 0.08, 14), '#fff6e4', x + s * 0.93, 0.25, z + 0.12); b.box('matte', '#ff6a1f', 0.3, 0.03, 0.3, x + s * 0.93, 0.02, z + 0.12); }
+    };
+    const pools = {};
+    for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10]]) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
+    return pools;
+}
+
+// Chegada: portal torii com o letreiro da casa, lanternas e papel picado.
+export function createFinish(materials) {
+    const b = new Batch();
+    for (const s of [-1, 1]) {
+        b.add('gloss', new THREE.CylinderGeometry(0.24, 0.3, 6.2, 20), '#d23a26', s * 3.9, 3.1, 0, 0, 0, s * 0.035); b.add('matte', new THREE.CylinderGeometry(0.42, 0.48, 0.6, 20), '#2b1a1c', s * 4, 0.3, 0);
+        for (let k = 0; k < 3; k++) lantern(b, s * (1.6 + k * 0.85), 4.05 - (k % 2) * 0.25, 0, k % 2 ? '#ffe2a8' : '#ff5a3c', 1.4);
+    }
+    b.round('gloss', '#d23a26', 8.6, 0.34, 0.4, 0.08, 0, 4.85, 0);
+    for (let k = -6; k <= 6; k++) { b.round('gloss', '#d23a26', 0.86, 0.36, 0.62, 0.05, k * 0.82, 6.15 + k * k * 0.014, 0, 0, 0, k * 0.034); b.round('matte', '#2b1a1c', 0.88, 0.16, 0.84, 0.04, k * 0.84, 6.42 + k * k * 0.015, 0, 0, 0, k * 0.036); }
+    b.round('matte', '#3a1512', 5, 0.98, 0.2, 0.05, 0, 5.47, 0.06); b.add('sign', signPlane(0, 4.7, 0.78), '#ffffff', 0, 5.47, 0.18);
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) b.add('paint', new THREE.PlaneGeometry(0.566, 0.5), (i + j) % 2 ? '#fff6e4' : '#2b1a1c', -3.11 + i * 0.566, 0.008, 0.5 - j * 0.5, -Math.PI / 2);
     return b.build(materials);
 }

@@ -1,7 +1,8 @@
-// Perspective runner: world-space movement and collisions, painter-sorted scenery.
-class PizzaRunnerGame {
-    constructor(canvas, w, h, onGameOver) {
-        this.canvas=canvas; this.ctx=canvas.getContext('2d'); this.w=w; this.h=h; this.onGameOver=onGameOver; this.start();
+// Runner rules: lanes, jump, slide, turbo, coins, obstacles and collision in world space. No canvas here;
+// the 2D game below and the 3D scene (js/3d/game.js) both draw from this state.
+class RunnerRules {
+    constructor(w, h, onGameOver) {
+        this.w=w; this.h=h; this.onGameOver=onGameOver; this.start();
     }
     start() {
         this.stage=0; this.stageStart=0; this.deliveryBonus=0; this.coasted=0; this.score=0; this.coins=0; this.distance=0; this.speed=19; this.time=0; this.deliveries=0;
@@ -10,7 +11,6 @@ class PizzaRunnerGame {
         this.sectionIndex=0; this.easySectionsLeft=2; this.lastChallenge=null; this.lastActionSequence=null;
         this.state='playing'; this.objects=[]; this.particles=[]; this.spawnTimer=1.5; this.arrivalTime=0; this.arrivalDecel=0;
         this.touch=null; this.crashTime=0; this.damageProgress=0; this.damageDirection=1; this.impactTime=0; this.hitObject=null; this.message='Bora entregar esses pedidos!'; this.messageTime=3;
-        this.sceneryLayout={buildingCenter:8.3,buildingWidth:3.7,palmX:4.5,sidewalkEdge:6.5};
     }
     nextStage() {
         if(this.state!=='delivery') return;
@@ -54,11 +54,8 @@ class PizzaRunnerGame {
         if(this.arrivalTime>=1.4)this.state='delivery';
     }
     resize(w,h) { this.w=w;this.h=h; }
-    project(x,y,z) {
-        // Camera looks down from above and behind John. Reciprocal depth gives real foreshortening.
-        const f=Math.min(this.w*.95,this.h*.95), depth=z+8;
-        return {x:this.w/2+x*f/depth,y:this.h*.29+(4.4-y)*this.h*.95/depth,s:Math.min(this.w*1.4,this.h*.95)/depth};
-    }
+    // Drawing hook: a coin was just collected.
+    onCoin() {}
     setLane(n) { this.targetLane=Math.max(0,Math.min(2,n)); }
     leap() { if(this.jump===0 && this.slide<=0){this.jumpVelocity=8.5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('jump');} }
     duck() {if(this.jump<.1){this.slide=.8;this.jumpVelocity=0;} }
@@ -119,7 +116,7 @@ class PizzaRunnerGame {
             if(!o.checked && oldZ>=0 && o.z<=0) {
                 o.checked=true;
                 if(Math.abs(o.lane-this.lane)<.42) {
-                    if(o.kind==='coin') {this.coins+=5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('coin');this.message='+5 SN Coin';this.messageTime=.5;const p=this.project((this.lane-1)*2.1,1,0);this.particles.push({x:p.x,y:p.y,life:1});}
+                    if(o.kind==='coin') {this.coins+=5;if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('coin');this.message='+5 SN Coin';this.messageTime=.5;this.onCoin();}
                     else if(!(((o.kind==='barrier'||o.kind==='hole'||o.kind==='cactus') && this.jump>.7)||(o.kind==='arch'&&this.slide>0))) {if(typeof ChefJohnAudio!=='undefined') ChefJohnAudio.play('damage');this.state='gameover';this.crashTime=0;this.damageProgress=0;this.impactTime=.38;this.damageDirection=o.lane<this.lane?1:-1;this.jump=0;this.jumpVelocity=0;this.slide=0;o.hit=true;o.z=o.kind==='hole'?-.7:.55;this.hitObject=o;this.message='Opa! Vamos de novo?';this.messageTime=2;break;}
                 }
             }
@@ -134,6 +131,39 @@ class PizzaRunnerGame {
             if(typeof ChefJohnAudio!=='undefined')ChefJohnAudio.play('coin');
         }
         this.updateScore();
+    }
+    onTouchStart(x,y) {this.touch={x,y,used:false};}
+    onTouchMove(x,y) {
+        if(this.state!=='playing' || !this.touch || this.touch.used)return;const dx=x-this.touch.x,dy=y-this.touch.y;
+        if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
+        if(Math.abs(dx)>Math.abs(dy))this.setLane(this.targetLane+Math.sign(dx));else if(dy<0)this.leap();else this.duck();this.touch.used=true;
+    }
+    onTouchEnd(x,y) {if(this.state==='playing'&&this.touch&&!this.touch.used){if(x<this.w*.38)this.setLane(this.targetLane-1);else if(x>this.w*.62)this.setLane(this.targetLane+1);else this.leap();}this.touch=null;}
+    onKeyDown(key) {
+        if(this.state!=='playing')return;
+        if(['ArrowLeft','a','A'].includes(key))this.setLane(this.targetLane-1);
+        if(['ArrowRight','d','D'].includes(key))this.setLane(this.targetLane+1);
+        if(['ArrowUp','w','W',' '].includes(key))this.leap();
+        if(['ArrowDown','s','S'].includes(key))this.duck();
+        if(['Shift','Turbo','t','T'].includes(key))this.turbo();
+    }
+    destroy() {this.state='ended';this.onGameOver=null;}
+}
+
+// Perspective runner: draws the rules with painter-sorted scenery.
+class PizzaRunnerGame extends RunnerRules {
+    constructor(canvas, w, h, onGameOver) {
+        super(w,h,onGameOver); this.canvas=canvas; this.ctx=canvas.getContext('2d');
+    }
+    start() {
+        super.start();
+        this.sceneryLayout={buildingCenter:8.3,buildingWidth:3.7,palmX:4.5,sidewalkEdge:6.5};
+    }
+    onCoin() {const p=this.project((this.lane-1)*2.1,1,0);this.particles.push({x:p.x,y:p.y,life:1});}
+    project(x,y,z) {
+        // Camera looks down from above and behind John. Reciprocal depth gives real foreshortening.
+        const f=Math.min(this.w*.95,this.h*.95), depth=z+8;
+        return {x:this.w/2+x*f/depth,y:this.h*.29+(4.4-y)*this.h*.95/depth,s:Math.min(this.w*1.4,this.h*.95)/depth};
     }
     quad(points,color) {
         // Clip world polygons before projection: a building may straddle the camera.
@@ -486,20 +516,4 @@ class PizzaRunnerGame {
         c.font='900 12px Nunito';c.textAlign='center';c.fillStyle=weather===2?'#fff3d9':'#284f48';c.fillText(`${this.stageTitle()} • ${this.stageName()} • ${Math.max(0,Math.ceil(this.stageLength()-this.distance+this.stageStart))} m`,w/2,117);}
         c.restore();
     }
-    onTouchStart(x,y) {this.touch={x,y,used:false};}
-    onTouchMove(x,y) {
-        if(this.state!=='playing' || !this.touch || this.touch.used)return;const dx=x-this.touch.x,dy=y-this.touch.y;
-        if(Math.max(Math.abs(dx),Math.abs(dy))<22)return;
-        if(Math.abs(dx)>Math.abs(dy))this.setLane(this.targetLane+Math.sign(dx));else if(dy<0)this.leap();else this.duck();this.touch.used=true;
-    }
-    onTouchEnd(x,y) {if(this.state==='playing'&&this.touch&&!this.touch.used){if(x<this.w*.38)this.setLane(this.targetLane-1);else if(x>this.w*.62)this.setLane(this.targetLane+1);else this.leap();}this.touch=null;}
-    onKeyDown(key) {
-        if(this.state!=='playing')return;
-        if(['ArrowLeft','a','A'].includes(key))this.setLane(this.targetLane-1);
-        if(['ArrowRight','d','D'].includes(key))this.setLane(this.targetLane+1);
-        if(['ArrowUp','w','W',' '].includes(key))this.leap();
-        if(['ArrowDown','s','S'].includes(key))this.duck();
-        if(['Shift','Turbo','t','T'].includes(key))this.turbo();
-    }
-    destroy() {this.state='ended';this.onGameOver=null;}
 }

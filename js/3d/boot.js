@@ -14,7 +14,7 @@
     css.href = 'css/3d.css';
     document.head.appendChild(css);
     document.addEventListener('DOMContentLoaded', () => {
-        import('./showcase.js').then(m => m.start()).catch(error => {
+        import('./game.js').then(m => m.start()).catch(error => {
             console.error('Corrida 3D indisponível, voltando ao site 2D:', error);
             document.getElementById('run3d')?.remove();
             root.classList.remove('mode-3d');

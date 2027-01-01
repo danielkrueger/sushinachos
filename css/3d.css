@@ -3,10 +3,32 @@ html.mode-3d body > *:not(#run3d) { display: none !important; }
 #run3d { position: fixed; inset: 0; font-family: Nunito, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
 #run3d canvas { display: block; width: 100%; height: 100%; }
 #run3d .r3-loading { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff6e0; background: #c9683f; }
-#run3d .r3-bar { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #2b1a22cc; }
-#run3d button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #fff3dc; font: 700 14px Nunito, sans-serif; white-space: nowrap; cursor: pointer; }
-#run3d button[aria-pressed="true"] { background: #ffc247; color: #3a1d12; }
-#run3d button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
-#run3d .r3-quality { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: #2b1a22aa; }
-#run3d .r3-quality button { padding: 0 11px; font-size: 13px; }
-@media (max-width: 480px) { #run3d .r3-bar button { padding: 0 9px; font-size: 12.5px; } }
+#run3d [hidden] { display: none !important; }
+#run3d button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: #fff3dc; font: 700 14px Nunito, sans-serif; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+#run3d button:focus-visible, #run3d a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#run3d .r3-hud { position: absolute; inset: 0; pointer-events: none; color: #fff6e0; }
+#run3d .r3-hud button { pointer-events: auto; position: absolute; }
+#run3d .r3-hud .r3-pause { top: calc(12px + env(safe-area-inset-top)); left: 12px; width: 46px; padding: 0; background: #2b1a22cc; }
+#run3d .r3-score { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; padding: 5px 14px; border-radius: 11px; background: #2b1a22cc; text-align: right; }
+#run3d .r3-score b { font: 400 24px/1.1 "Fredoka One", Nunito, sans-serif; color: #ffc247; font-variant-numeric: tabular-nums; }
+#run3d .r3-score span { margin-left: 6px; font-weight: 700; font-size: 13px; }
+#run3d .r3-progress { position: absolute; top: calc(30px + env(safe-area-inset-top)); left: 72px; right: 172px; max-width: 420px; height: 9px; margin: 0 auto; border-radius: 9px; background: #2b1a22aa; overflow: hidden; }
+#run3d .r3-progress i { display: block; height: 100%; background: #ffc247; transform: scaleX(0); transform-origin: left; }
+#run3d .r3-toast { position: absolute; top: 15%; left: 16px; right: 16px; margin: 0; text-align: center; font: 400 clamp(20px, 5vw, 30px)/1.2 "Fredoka One", Nunito, sans-serif; text-shadow: 0 2px 0 #7a2b1a, 0 0 14px #5a1f1488; }
+#run3d .r3-hud .r3-turbo { right: calc(18px + env(safe-area-inset-right)); bottom: calc(24px + env(safe-area-inset-bottom)); width: 88px; height: 88px; padding: 0; border-radius: 50%; background: #d93a24; border: 4px solid #ffc247; font: 400 17px "Fredoka One", Nunito, sans-serif; }
+#run3d .r3-hud .r3-turbo:disabled { background: #4a2c33; border-color: #8d6a63; cursor: default; }
+#run3d .r3-hud .r3-turbo.on { background: #ffc247; border-color: #fff6e0; color: #3a1d12; }
+#run3d .r3-panel { position: absolute; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); box-sizing: border-box; width: min(400px, calc(100% - 24px)); max-height: calc(100% - 40px); overflow: auto; padding: 18px 20px 12px; border-radius: 18px; background: #2b1a22e6; color: #fff3dc; text-align: center; }
+#run3d h1 { margin: 0 0 10px; font: 400 25px/1.15 "Fredoka One", Nunito, sans-serif; color: #ffc247; }
+#run3d .r3-panel ul { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 0 0 14px; padding: 0; list-style: none; text-align: left; font-size: 13.5px; line-height: 1.3; }
+#run3d .r3-panel li b { display: block; color: #ffd98a; }
+#run3d .r3-panel p { margin: 0 0 10px; }
+#run3d .r3-panel strong { font: 400 30px "Fredoka One", Nunito, sans-serif; color: #ffc247; }
+#run3d .r3-panel .r3-note { font-size: 13px; color: #e8cdb8; }
+#run3d .r3-panel .r3-go { width: 100%; min-height: 52px; background: #ffc247; color: #3a1d12; font: 400 20px "Fredoka One", Nunito, sans-serif; }
+#run3d .r3-quality { display: flex; justify-content: center; gap: 2px; margin: 10px 0 2px; }
+#run3d .r3-quality button { flex: 1; padding: 0 6px; font-size: 13px; }
+#run3d .r3-quality button[aria-pressed="true"] { background: #fff3dc26; color: #ffc247; }
+#run3d .r3-panel a { display: inline-block; padding: 12px; color: #fff3dc; font-size: 13.5px; }
+@media (min-width: 900px) and (min-height: 560px) { #run3d .r3-panel { left: auto; right: 5%; bottom: 50%; transform: translateY(50%); } }
+@media (max-height: 500px) and (orientation: landscape) { #run3d .r3-panel { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: 10px; transform: none; width: min(330px, 46%); max-height: calc(100% - 20px); padding: 10px 14px 4px; } #run3d .r3-panel h1 { margin-bottom: 6px; font-size: 20px; } #run3d .r3-panel ul { margin-bottom: 8px; font-size: 12.5px; } #run3d .r3-quality { margin-top: 4px; } }

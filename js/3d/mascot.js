@@ -1,6 +1,7 @@
 // Mascote Sushinachos modelado por código a partir de docs/referencias (folha de vistas; não é carregada no jogo).
 // Contrato usado pelo resto da cena (um .glb só precisa cumprir o mesmo):
-//   createMascot() => { root: Object3D, pose(name, phase, time) }
+//   createMascot() => { root: Object3D, pose(name, phase, time, dt) }
+//   poses: idle, run, jump, slide, fall, drop, cheer. phase é a passada na corrida e o progresso (0..1) nas demais.
 // Origem entre os pés, 1 unidade = 1 metro, rosto voltado para +Z, 2 m de altura com o chapéu.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -296,12 +297,12 @@ export function createMascot() {
             return 0;
         },
         run(phase) {
-            hips.position.y = HIP + 0.03 + Math.abs(Math.cos(phase)) * 0.07;
+            hips.position.y = HIP + 0.07 + Math.abs(Math.cos(phase)) * 0.1;
             hips.rotation.y = Math.sin(phase) * 0.12;
             body.rotation.set(0.2, -Math.sin(phase) * 0.2, Math.cos(phase) * 0.05);
             for (const { side, hip, knee, ankle } of legs) {
                 const p = phase + (side > 0 ? Math.PI : 0), lift = Math.max(0, Math.cos(p)), back = Math.max(0, -Math.sin(p));
-                hip.rotation.set(-0.25 - Math.sin(p) * 1.05, 0, side * 0.04);
+                hip.rotation.set(-0.25 - Math.sin(p) * 1.15, 0, side * 0.04);
                 knee.rotation.set(0.25 + lift * 1.3 + back * 0.35, 0, 0);
                 ankle.rotation.set(0.1 + back * 0.5 - Math.max(0, Math.sin(p)) * 0.3, side * 0.08, 0);
             }
@@ -310,13 +311,63 @@ export function createMascot() {
                 shoulder.rotation.set(0.1 - swing * 1.05, 0, side * 0.75); elbow.rotation.set(-1.25 - swing * 0.3, 0, side * -0.2); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, side * -0.9);
             }
             return 1;
+        },
+        // phase: 0 na saída, 0,5 no alto, 1 perto do chão.
+        jump(phase) {
+            const tuck = Math.sin(Math.min(1, phase) * Math.PI);
+            hips.position.y = HIP + 0.06; body.rotation.set(0.3 - phase * 0.35, 0, 0);
+            legs.forEach(({ side, hip, knee, ankle }) => { const lead = side > 0; hip.rotation.set(lead ? -0.5 - tuck * 0.9 : 0.5 - phase * 0.5, 0, side * 0.1); knee.rotation.set(lead ? 0.6 + tuck * 0.7 : 0.9 * tuck + 0.2, 0, 0); ankle.rotation.set(0.35, 0, 0); });
+            arms.forEach(({ side, shoulder, elbow, hand, fingers }) => { shoulder.rotation.set(-0.4, 0, side * (1.5 + tuck * 0.75)); elbow.rotation.set(-0.3, 0, side * 0.35); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, side * 0.3); });
+            return 0.9;
+        },
+        // Carrinho: corpo deitado para trás, pés na frente, aba rente ao chão.
+        slide(phase, time) {
+            hips.position.y = 0.3; hips.position.z = 0.25; hips.rotation.set(-1.32, 0, Math.sin(time * 18) * 0.02);
+            legs.forEach(({ side, hip, knee, ankle }) => { hip.rotation.set(side > 0 ? -0.3 : -0.12, 0, side * 0.22); knee.rotation.set(side > 0 ? 0.12 : 0.5, 0, 0); ankle.rotation.set(-0.15, side * 0.2, 0); });
+            arms.forEach(({ side, shoulder, elbow, hand, fingers }) => { shoulder.rotation.set(side > 0 ? -2.0 : 0.5, 0, side * 0.9); elbow.rotation.set(-0.5, 0, 0); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, 0); });
+            return 1;
+        },
+        // Batida: voa um pouco para trás e cai sentado, tonto.
+        fall(phase, time) {
+            const t = Math.min(1, phase), settle = t >= 1 ? Math.sin(time * 5) * 0.06 : 0;
+            hips.position.y = lerp(HIP, 0.13, t) + Math.sin(t * Math.PI) * 0.55; hips.position.z = -0.9 * (1 - (1 - t) * (1 - t));
+            hips.rotation.x = -0.2 * t - Math.sin(t * Math.PI) * 0.6; body.rotation.set(settle * 0.6, 0, settle);
+            legs.forEach(({ side, hip, knee, ankle }) => { hip.rotation.set(-1.35 * t, 0, side * 0.35); knee.rotation.set(0.15, 0, 0); ankle.rotation.set(-0.1, side * 0.3, 0); });
+            arms.forEach(({ side, shoulder, elbow, hand, fingers }) => { const up = Math.sin(t * Math.PI); shoulder.rotation.set(0.35 * t - up * 1.2, 0, side * (0.55 + up)); elbow.rotation.set(-0.2, 0, 0); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, 0); });
+            return 0.5 * (1 - t);
+        },
+        drop(phase, time) {
+            body.rotation.set(-0.1, 0, Math.sin(time * 20) * 0.08);
+            legs.forEach(({ side, hip, knee, ankle }) => { const k = Math.sin(time * 24 + side); hip.rotation.set(-0.5 + k * 0.6, 0, side * 0.1); knee.rotation.set(0.6, 0, 0); ankle.rotation.set(0.3, 0, 0); });
+            arms.forEach(({ side, shoulder, elbow, hand, fingers }) => { shoulder.rotation.set(0, 0, side * (2.5 + Math.sin(time * 26 + side) * 0.25)); elbow.rotation.set(0, 0, side * 0.2); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, side * 0.3); });
+            return 0.6;
+        },
+        cheer(phase, time) {
+            const hop = Math.abs(Math.sin(time * 6.5));
+            hips.position.y = HIP + hop * 0.3; body.rotation.set(-0.06, Math.sin(time * 3.2) * 0.25, 0);
+            legs.forEach(({ side, hip, knee, ankle }) => { hip.rotation.set(-0.25 * hop, 0, side * 0.12); knee.rotation.set(0.5 * hop, 0, 0); ankle.rotation.set(0.25 * hop, side * 0.4, 0); });
+            arms.forEach(({ side, shoulder, elbow, hand, fingers }) => { shoulder.rotation.set(-0.2, 0, side * (2.35 + Math.sin(time * 13 + side) * 0.2)); elbow.rotation.set(-0.2, 0, side * 0.35); hand.rotation.set(0, 0, 0); fingers.rotation.set(0, 0, side * 0.25); });
+            return 0.25;
         }
     };
+
+    // Ao trocar de pose, parte de onde o corpo estava e chega na nova em FADE segundos.
+    const FADE = 0.13, joints = [hips, body, ...arms.flatMap(a => [a.shoulder, a.elbow, a.hand, a.fingers]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])];
+    const last = joints.map(() => ({ q: new THREE.Quaternion(), p: V(0, 0, 0) })), from = joints.map(() => ({ q: new THREE.Quaternion(), p: V(0, 0, 0) }));
+    let current = null, fade = 1, wind = 0;
     return {
         root,
-        pose(name, phase = 0, time = 0) {
+        pose(name, phase = 0, time = 0, dt = 0) {
             hips.position.set(0, HIP, 0); hips.rotation.set(0, 0, 0); body.rotation.set(0, 0, 0); body.scale.set(1, 1, 1);
-            const wind = poses[name](phase, time);
+            const target = poses[name](phase, time);
+            if (name !== current) { if (current) { last.forEach((l, i) => { from[i].q.copy(l.q); from[i].p.copy(l.p); }); fade = 0; } else wind = target; current = name; }
+            fade = dt > 0 ? Math.min(1, fade + dt / FADE) : 1;
+            wind = dt > 0 ? wind + (target - wind) * Math.min(1, dt * 8) : target;
+            const k = smoothstep(fade, 0, 1);
+            joints.forEach((j, i) => {
+                if (k < 1) { j.quaternion.slerpQuaternions(from[i].q, j.quaternion.clone(), k); if (j === hips) j.position.lerpVectors(from[i].p, j.position.clone(), k); }
+                last[i].q.copy(j.quaternion); last[i].p.copy(j.position);
+            });
             root.updateMatrixWorld(true);
             for (const h of hoses) h.userData.update();
             for (const c of moving) c.userData.update(time, wind);

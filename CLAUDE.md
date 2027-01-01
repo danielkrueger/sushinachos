@@ -29,7 +29,7 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 - `js/art.js` — desenhos Canvas compartilhados (chef, comidas, moedas SN, cozinha/balcão).
 - `js/audio.js` — áudio sintetizado via Web Audio API.
 - `js/covers.js` — capas dinâmicas do menu renderizadas no próprio Canvas.
-- `js/3d/` — corrida 3D em `/?3d=1` (`boot.js` cai para o site 2D sem WebGL2/importmap). Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não envia pontuação nem chama a API. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
+- `js/3d/` — corrida 3D em `/?3d=1` (`boot.js` cai para o site 2D sem WebGL2/importmap). Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não envia pontuação nem chama a API. As regras (classe `RunnerRules` em `js/pizza-runner.js`) são as mesmas do jogo 2D: mude lá, nunca no desenho. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
 - `server.js` — servidor Node único (só `pg` como dependência): serve estáticos (`index.html`, `css/`, `js/`, `assets/`) e expõe as APIs de ranking, campanhas e admin (`/admin` serve `admin.html`).
 
 ## Arte e Identidade

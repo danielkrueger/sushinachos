@@ -14,8 +14,11 @@ export const shared = {
     uHill: { value: 0 },    // altura das ondulações
     uTravel: { value: 0 },  // distância percorrida, para as ondulações correrem com a pista
     uTime: { value: 0 },
-    uSky: { value: null }
+    uSky: { value: null },
+    uTurn: { value: new THREE.Vector2(1, 0) },  // cosseno e seno do giro do céu nas curvas
+    uFar: { value: 185 }                         // distância em que a rua termina de sumir na névoa
 };
+const SUN_BASE = SUN.clone(), LIGHT_BASE = SUN_LIGHT.clone();
 
 export const BEND = `
 uniform float uCurve, uHill, uTravel;
@@ -30,6 +33,8 @@ vec4 bendWorld(vec4 p) {
 export const FOG = `
 uniform vec3 uSun, uFogSun, uFogCool;
 uniform float uFogDensity;
+uniform vec2 uTurn;
+vec3 skyDirection(vec3 d) { return vec3(d.x * uTurn.x + d.z * uTurn.y, d.y, d.z * uTurn.x - d.x * uTurn.y); }
 vec3 applyHaze(vec3 color, vec3 ray) {
     float d = length(ray);
     float amount = 1. - exp(-pow(d * uFogDensity, 1.5));
@@ -53,8 +58,8 @@ export function worldMaterial(material) {
                 mvPosition = viewMatrix * mvPosition;
                 gl_Position = projectionMatrix * mvPosition;`);
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', `#include <common>\n${FOG}\nvarying vec3 vRay;`)
-            .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, vRay);\n#include <tonemapping_fragment>');
+            .replace('#include <common>', `#include <common>\n${FOG}\nuniform float uFar;\nvarying vec3 vRay;`)
+            .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, vRay);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, applyHaze(gl_FragColor.rgb, vRay * 5.), smoothstep(uFar * .6, uFar, length(vRay)));\n#include <tonemapping_fragment>');
     };
     material.customProgramCacheKey = () => 'orla';
     return material;
@@ -113,12 +118,13 @@ export function createSky(renderer, scene) {
     shared.uSky.value = target.texture;
 
     const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), new THREE.ShaderMaterial({
-        uniforms: { uSky: shared.uSky, uSun: shared.uSun }, side: THREE.BackSide, depthWrite: false,
+        uniforms: shared, side: THREE.BackSide, depthWrite: false,
         vertexShader: `varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.); gl_Position = p.xyww; }`,
-        fragmentShader: `varying vec3 vDir; uniform sampler2D uSky; uniform vec3 uSun;
+        fragmentShader: `${FOG} varying vec3 vDir; uniform sampler2D uSky;
             void main() {
                 vec3 d = normalize(vDir);
-                vec3 c = texture2D(uSky, vec2(atan(d.z, d.x) * .15915494 + .5, asin(clamp(d.y, -1., 1.)) * .31830989 + .5)).rgb;
+                vec3 s = skyDirection(d);
+                vec3 c = textureLod(uSky, vec2(atan(s.z, s.x) * .15915494 + .5, asin(clamp(s.y, -1., 1.)) * .31830989 + .5), 0.).rgb;
                 c += vec3(14., 9., 4.5) * smoothstep(.99925, .99965, dot(d, uSun));
                 gl_FragColor = vec4(c, 1.);
                 #include <tonemapping_fragment>
@@ -129,20 +135,33 @@ export function createSky(renderer, scene) {
     scene.add(dome);
 }
 
-export function createLights(scene, shadowSize) {
+export function createLights(scene) {
     const sun = new THREE.DirectionalLight('#ffb869', 4.4);
-    sun.position.copy(SUN_LIGHT).multiplyScalar(60);
     sun.target.position.set(0, 0, -14);
-    sun.position.add(sun.target.position);
-    if (shadowSize) {
-        sun.castShadow = true;
-        sun.shadow.mapSize.set(shadowSize, shadowSize);
-        Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 5, far: 130 });
-        sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
-    }
+    Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 5, far: 130 });
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
     // Rebatida rosada vinda de trás da câmera: o mascote é visto de costas, contra o sol.
     const fill = new THREE.DirectionalLight('#ffb9a0', 1.15);
     fill.position.set(6, 7, 14);
     scene.add(sun, sun.target, fill);
-    return { sun, fill };
+    return sun;
+}
+
+// Nas curvas a pista continua seguindo para -Z e quem gira é o céu: sol, luz, sombras, reflexos e morros juntos.
+// Ângulo positivo leva o sol para a direita da tela.
+export function turnSky(angle, scene, light, hills) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const turn = (from, to) => to.set(from.x * c - from.z * s, from.y, from.z * c + from.x * s);
+    turn(SUN_BASE, SUN); turn(LIGHT_BASE, SUN_LIGHT);
+    shared.uTurn.value.set(c, s);
+    light.position.copy(SUN_LIGHT).multiplyScalar(60).add(light.target.position);
+    scene.environmentRotation.set(0, -angle, 0);
+    hills.rotation.y = -angle;
+}
+
+// Curvas da pista: devolve o giro do céu e a curvatura para uma distância percorrida.
+const CURVE_LENGTH = 430, CURVE_SIZE = 0.31, CURVE_START = 0.36;
+export function roadAt(distance) {
+    const k = Math.PI * 2 / CURVE_LENGTH, x = distance * k - CURVE_START;
+    return { turn: CURVE_SIZE * (Math.sin(x) + Math.sin(CURVE_START)), curve: -0.5 * CURVE_SIZE * k * Math.cos(x) };
 }

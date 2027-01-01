@@ -18,6 +18,13 @@ test('3D mode only starts at /?3d=1 and needs WebGL2 and import maps',()=>{
 test('3D code never talks to the API or to ranking and campaigns',()=>{
  for(const file of own)assert.doesNotMatch(fs.readFileSync(file,'utf8'),/fetch\(|XMLHttpRequest|sendBeacon|\/api\/|ChefJohnCampaigns|ChefJohnRanking/,file);
 });
+test('runner rules run without a canvas and the first stretch lasts about a minute',()=>{
+ const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);
+ const r=new scope.Rules(390,844,null);let time=0;
+ while(r.state==='playing'&&time<120){r.objects=[];r.update(1/60);time+=1/60;}
+ assert.equal(r.state,'arriving');assert.ok(time>55&&time<75,`${time} s`);
+ while(r.state==='arriving')r.update(1/60);assert.equal(r.state,'delivery');
+});
 test('Three.js is vendored at a fixed version, without a CDN',()=>{
  const html=fs.readFileSync('index.html','utf8'),imports=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
  for(const target of Object.values(imports)){assert.match(target,/^\.\/js\/3d\/vendor\/three-\d+\.\d+\.\d+\//);assert.ok(fs.existsSync(target));}
