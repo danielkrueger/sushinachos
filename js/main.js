@@ -538,7 +538,7 @@ const ChefJohnGames = (() => {
         hasMusic = Boolean(in3d);
         musicMoment = '';
         musicPace = 'normal';
-        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(hasMusic);
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(hasMusic, hasMusic && stage3d.musicFor(currentGame.stage));
         finished = false;
         isPaused = tutorial;
         document.getElementById('game-score').textContent = '0';
@@ -595,7 +595,7 @@ const ChefJohnGames = (() => {
         if (moment !== musicMoment) {
             musicMoment = moment;
             musicPace = 'normal';
-            if (run.state === 'playing') audio.startMusic();
+            if (run.state === 'playing') audio.startMusic(stage3d ? stage3d.musicFor(run.stage) : 'corrida'); // sem stage3d: o WebGL caiu e a partida seguiu em 2D
             else if (run.state === 'arriving') {
                 audio.normalMusic();
                 // Freada uniforme até parar: o tempo que falta é o dobro da distância pela velocidade.

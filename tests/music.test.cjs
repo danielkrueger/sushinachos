@@ -25,7 +25,7 @@ function audio({fail=false,muted=null,active=true}={}){
  const music=name=>sources.filter(s=>s.buffer===`assets/audio/${name}.m4a`);
  return {api:window.ChefJohnAudio,contexts,gains,store,music,vibrations,beeps:()=>oscillators,settle:()=>new Promise(r=>setImmediate(r))};
 }
-async function running(options){const a=audio(options);a.api.unlock();a.api.prepareMusic(true);await a.settle();a.api.startMusic();return a;}
+async function running(options){const a=audio(options);a.api.unlock();a.api.prepareMusic(true,'corrida');await a.settle();await a.settle();await a.settle();a.api.startMusic('corrida');return a;}
 
 test('race music plays the opening once, then loops through its own volume',async()=>{
  const a=await running(),[race]=a.music('corrida');
@@ -41,6 +41,18 @@ test('turbo swaps to the faster take at the same point of the song, keeping the 
  clock.currentTime=43;a.api.endTurboMusic(.12);a.api.normalMusic();
  assert.equal(a.music('corrida').length,2);near(a.music('corrida')[1].started[1],30.14+(43.12-40.14)*1.15);
 });
+test('the night and rain song has its own loop and its own turbo take',async()=>{
+ const a=await running(),near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,`${x} ${y}`);
+ a.api.startMusic('seaside');const [song]=a.music('seaside');
+ assert.equal(a.music('corrida')[0].stopped,'já');assert.deepEqual(song.started,[0,0]);near(song.loopStart,10.6);near(song.loopEnd,78.1);
+ a.contexts[0].currentTime=10+80;a.api.turboMusic();
+ const [fast]=a.music('seaside-turbo');near(fast.started[1],(80.14-67.5)/1.15);near(fast.loopEnd,78.1/1.15);assert.equal(a.music('corrida-turbo').length,0);
+});
+test('every mood names a song that exists, with its turbo take',()=>{
+ const moods=[...fs.readFileSync('js/3d/atmosphere.js','utf8').matchAll(/\{ name: '([^']+)', music: '([^']+)'/g)].map(m=>[m[1],m[2]]);
+ assert.deepEqual(moods,[['Fim de tarde','corrida'],['Noite na orla','seaside'],['Chuva na orla','seaside'],['Manhã de sol','corrida']]);
+ for(const [,song] of moods)for(const file of [song,`${song}-turbo`])assert.ok(fs.existsSync(`assets/audio/${file}.m4a`),file);
+});
 test('the swap follows the song around its loop',async()=>{
  const a=await running();a.contexts[0].currentTime=10+95;a.api.turboMusic();
  assert.ok(Math.abs(a.music('corrida-turbo')[0].started[1]-(95.14-90)/1.15)<1e-6);
@@ -49,14 +61,14 @@ test('arrival jingle plays once and the next stage restarts the track',async()=>
  const a=await running();
  a.api.stopMusic(1.5);assert.equal(a.music('corrida')[0].stopped,11.55);
  a.api.play('arrival');assert.equal(a.music('chegada').length,1);assert.equal(a.music('chegada')[0].stopped,null);
- a.api.startMusic();assert.equal(a.music('corrida').length,2);assert.deepEqual(a.music('corrida')[1].started,[0,0]);
+ a.api.startMusic('corrida');assert.equal(a.music('corrida').length,2);assert.deepEqual(a.music('corrida')[1].started,[0,0]);
 });
 test('the game over jingle replaces the beeps in the 3D run and fades when the player moves on',async()=>{
  for(const next of [true,false]){
   const a=await running(),beeps=a.beeps();
   a.api.play('gameover');const [jingle]=a.music('fim-de-jogo');
   assert.equal(a.beeps(),beeps);assert.equal(a.vibrations.length,1);assert.equal(jingle.loop,false);assert.equal(jingle.to.to.to.gain.value,.35);
-  a.api.prepareMusic(next);assert.deepEqual(jingle.to.to.gain.ramps,[[0,10.2]]);assert.equal(jingle.stopped,10.25);
+  a.api.prepareMusic(next,'corrida');assert.deepEqual(jingle.to.to.gain.ramps,[[0,10.2]]);assert.equal(jingle.stopped,10.25);
  }
 });
 test('the game over jingle starts right after the crash and does not restart on the result screen',async()=>{
@@ -73,9 +85,9 @@ test('quitting while paused leaves nothing to leak into the next game',async()=>
  const a=await running();a.api.pause();a.api.prepareMusic(false);assert.equal(a.music('corrida')[0].stopped,'já');
 });
 test('music that arrives late starts by itself, and only if still wanted',async()=>{
- const late=audio();late.api.unlock();late.api.prepareMusic(true);late.api.startMusic();
+ const late=audio();late.api.unlock();late.api.prepareMusic(true,'corrida');late.api.startMusic('corrida');
  assert.equal(late.music('corrida').length,0);await late.settle();assert.equal(late.music('corrida').length,1);
- const gone=audio();gone.api.unlock();gone.api.prepareMusic(true);gone.api.startMusic();gone.api.prepareMusic(false);
+ const gone=audio();gone.api.unlock();gone.api.prepareMusic(true,'corrida');gone.api.startMusic('corrida');gone.api.prepareMusic(false);
  await gone.settle();assert.equal(gone.music('corrida').length,0);
 });
 test('a missing file leaves the game with its effects',async()=>{
@@ -97,17 +109,17 @@ test('the sound button silences effects and music and is remembered',async()=>{
 });
 test('the run drives the music by its state',()=>{
  const source=fs.readFileSync('js/main.js','utf8').match(/function followMusic\(\) \{[\s\S]*?\r?\n    \}/)[0],calls=[];
- const log=name=>value=>calls.push(value===undefined?name:`${name} ${Math.round(value*100)/100}`);
+ const log=name=>value=>calls.push(value===undefined?name:`${name} ${typeof value==='string'?value:Math.round(value*100)/100}`);
  const currentGame={state:'playing',stage:0,turboTime:0,distance:0,speed:20,stopAt:()=>30};
- const scope={currentGame,musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),stopMusic:log('stop'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
+ const scope={currentGame,stage3d:{musicFor:stage=>stage},musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),stopMusic:log('stop'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
  vm.createContext(scope);vm.runInContext(source+';this.run=followMusic',scope);
  const step=change=>{Object.assign(currentGame,change);scope.run();scope.run();return calls.splice(0);};
- assert.deepEqual(step({}),['start']);
+ assert.deepEqual(step({}),['start 0']);
  assert.deepEqual(step({turboTime:3.25}),['turbo']);
  assert.deepEqual(step({turboTime:.12}),['volta 0.12']);
  assert.deepEqual(step({turboTime:0}),['normal']);
  assert.deepEqual(step({state:'arriving'}),['normal','stop 3']);
  assert.deepEqual(step({state:'delivery'}),[]);
- assert.deepEqual(step({state:'playing',stage:1}),['start']);
+ assert.deepEqual(step({state:'playing',stage:1}),['start 1']);scope.stage3d=null;assert.deepEqual(step({stage:2}),['start corrida']);
  assert.deepEqual(step({state:'gameover'}),['crash']);
 });

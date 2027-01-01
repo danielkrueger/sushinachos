@@ -225,6 +225,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
             if (target === 'alta' && !fine || QUALITY[target].chunks > chunks.length) return false;
             fixed = name !== 'auto'; watch.slow = 0; applyQuality(target); return true;
         },
+        musicFor: stage => MOODS[stage % MOODS.length].music,
         createGame: (w, h, done) => new Runner3D(self, w, h, done),
         get level() { return level; }
     };
