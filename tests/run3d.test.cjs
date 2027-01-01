@@ -22,7 +22,7 @@ test('the 3D runner only draws: it inherits the rules and overrides none of them
  const body=fs.readFileSync('js/3d/game.js','utf8').split('class Runner3D extends RunnerRules')[1];
  assert.ok(body);
  const methods=[...body.matchAll(/^    (\w+)\(.*\{/gm)].map(m=>m[1]).sort();
- assert.deepEqual(methods,['constructor','onCoin','preview','render','resize','update']);
+ assert.deepEqual(methods,['constructor','detail','onCoin','preview','render','resize','update']);
 });
 test('a live run can move to a rebuilt scene with its state',()=>{
  const main=fs.readFileSync('js/main.js','utf8');
@@ -100,6 +100,21 @@ test('quality drops only when slowness lasts, and each lost level is tried again
  assert.equal(p.better(),'media');assert.equal(p.better(),'alta');assert.equal(p.better(),null);
  assert.equal(p.measure(20),'media');assert.equal(p.better(),null);
  const phone=createPace('media');assert.equal(phone.better(),null);assert.equal(phone.measure(25),'baixa');assert.equal(phone.better(),'media');
+});
+test('the end of a run reports the graphics level, its changes and the average frame rate',async()=>{
+ const {createTally}=await import('../js/3d/pace.js');const t=createTally('alta');
+ assert.deepEqual(t.report(),{detail_start:'alta',detail_end:'alta',detail_changes:0});
+ for(let i=0;i<60;i++)t.frame(1/60);t.change('media');for(let i=0;i<30;i++)t.frame(1/30);
+ assert.deepEqual(t.report(),{detail_start:'alta',detail_end:'media',detail_changes:1,fps:45});
+});
+test('game over and quit events carry the run report, and games without one still report',()=>{
+ const main=fs.readFileSync('js/main.js','utf8'),body=['playStats','endStats','trackQuit'].map(n=>main.match(new RegExp(`function ${n}\\([\\s\\S]*?\\r?\\n    \\}`))[0]).join(';');
+ const run=(type,game)=>{const sent=[],s={currentGameType:type,currentGame:game,playElapsed:12.34,finished:false,tutorial:false,quitTracked:false,track:(n,d)=>sent.push([n,JSON.parse(JSON.stringify(d))])};
+  vm.createContext(s);vm.runInContext(body+";trackQuit('menu')",s);return sent[0];};
+ assert.deepEqual(run('runner',{score:80,stage:1,detail:()=>({detail_start:'media',detail_end:'baixa',detail_changes:1,fps:31})}),
+  ['game_quit',{game:'runner',score:80,duration:12.3,stage:2,detail_start:'media',detail_end:'baixa',detail_changes:1,fps:31,reason:'menu'}]);
+ assert.deepEqual(run('ninja',{score:7}),['game_quit',{game:'ninja',score:7,duration:12.3,reason:'menu'}]);
+ assert.match(main,/track\('game_over', endStats\(score\)\)/);
 });
 test('every image the 3D scene loads is in the repository',()=>{
  const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'..','js','3d');

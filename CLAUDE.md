@@ -34,6 +34,10 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 - `js/3d/` — desenho 3D da Corrida, aberto pelo menu quando há WebGL2/importmap; sem isso, ou se o WebGL cair no meio, `main.js` segue com `PizzaRunnerGame` (2D). `/?3d=1` abre direto na corrida e `/?3d=0` força o 2D. Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não chama a API (pontuação, ranking e campanhas ficam em `main.js`, iguais nas duas versões). As regras (classe `RunnerRules` em `js/pizza-runner.js`) são as mesmas do jogo 2D: mude lá, nunca no desenho. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
 - `server.js` — servidor Node único (só `pg` como dependência): serve estáticos (`index.html`, `css/`, `js/`, `assets/`) e expõe as APIs de ranking, campanhas e admin (`/admin` serve `admin.html`).
 
+## Umami
+
+Site "Sushinachos" em `https://apps-umami.jj82ur.easypanel.host`. O `data-domains` do script em `index.html` limita o envio aos endereços publicados: domínio novo precisa entrar lá, senão nada é registrado. `track()` em `js/main.js` é a única porta de entrada e nunca trava o jogo. Não envie nome, telefone nem cupom do jogador. `game_over` e `game_quit` da corrida levam também `detail_start`, `detail_end`, `detail_changes` e `fps` (nível gráfico e quadros por segundo, de `js/3d/pace.js`).
+
 ## Arte e Identidade
 
 - `assets/logo-sushinachos.png`: logo oficial em formato badge circular com temática nipo-mexicana.
