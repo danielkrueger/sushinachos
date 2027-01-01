@@ -141,3 +141,10 @@ test('the way back turns a full corner after the last obstacle and stops on the 
  for(let u=0;u<TURN+STREET;u+=.1){const a=cornerAt(u),b=cornerAt(u+.1);assert.ok(Math.abs(Math.hypot(b.x-a.x,b.s-a.s)-.1)<.002);assert.ok(b.angle>=a.angle&&b.angle-a.angle<.01);}
  const stop=cornerAt(TURN+STREET);assert.equal(stop.s,END.s);assert.ok(Math.abs(stop.x-END.x-STREET)<1e-9);
 });
+
+test('the arrival shows only a low bar with the title, the bonus and one button', () => {
+    const fs = require('node:fs'), html = fs.readFileSync('index.html', 'utf8');
+    const overlay = html.match(/<div id="delivery-overlay"[^\n]*/)[0];
+    assert.match(overlay, /class="delivery-bar"/); assert.doesNotMatch(overlay, /overlay-content|slogan/);
+    assert.equal(overlay.match(/<button/g).length, 1); assert.equal(overlay.match(/<p>/g).length, 1);
+});

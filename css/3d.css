@@ -53,21 +53,25 @@
 .runner-loading i { display: block; height: 12px; margin: 10px 0 4px; border-radius: 12px; background: #f0e3c8; overflow: hidden; }
 .runner-loading i::before { content: ""; display: block; width: 40%; height: 100%; border-radius: inherit; background: #da5338; animation: runner-loading 1.1s ease-in-out infinite alternate; }
 @keyframes runner-loading { from { transform: translateX(0); } to { transform: translateX(150%); } }
-/* Entrega concluída: a festa da chegada continua à vista. */
-#game-screen.is-3d ~ #delivery-overlay { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: flex-end; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+/* Entrega concluída: só uma faixa embaixo, e a festa da chegada fica à vista. */
+#game-screen.is-3d ~ #delivery-overlay { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; align-items: flex-end; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+.delivery-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; box-sizing: border-box; width: 100%; max-width: 460px; padding: 10px 10px 13px 18px; border-radius: 20px; background: #fff6e0; color: #2b1a22; box-shadow: 0 8px 24px #0005; }
+.delivery-bar h2 { margin: 0; font: 400 clamp(17px, 4.8vw, 21px)/1.2 "Fredoka One", Nunito, sans-serif; }
+.delivery-bar p { margin: 2px 0 0; font: 900 14px/1.3 Nunito, sans-serif; color: #b3320f; }
+.delivery-bar .overlay-btn { flex: none; width: auto; margin: 0; padding: 12px 18px; }
 #game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) .runner-controls { display: none; }
 
 /* Cartão ao lado do mascote. createStage (js/3d/game.js, aside) usa estes mesmos limites para enquadrar a câmera. */
 @media (min-width: 900px) and (min-height: 560px), (min-width: 760px) and (min-height: 560px) and (orientation: landscape) {
-    #game-screen.is-3d .tutorial-overlay, #game-screen.is-3d ~ #delivery-overlay { justify-content: flex-end; align-items: center; padding-right: 5%; }
+    #game-screen.is-3d .tutorial-overlay { justify-content: flex-end; align-items: center; padding-right: 5%; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
-    #game-screen.is-3d .tutorial-overlay, #game-screen.is-3d ~ #delivery-overlay { justify-content: flex-end; align-items: center; padding: 8px calc(12px + env(safe-area-inset-right)) 8px 50%; }
+    #game-screen.is-3d .tutorial-overlay { justify-content: flex-end; align-items: center; padding: 8px calc(12px + env(safe-area-inset-right)) 8px 50%; }
     #game-screen.is-3d .tutorial-content { padding: 10px 14px; margin: auto 0; }
     #game-screen.is-3d .tutorial-content p { font-size: 11px; line-height: 1.25; margin-bottom: 6px; }
     #game-screen.is-3d .runner-controls .turbo-control { width: 74px; min-width: 74px; height: 74px; }
     .r3-progress { top: calc(30px + env(safe-area-inset-top)); left: 90px; right: 190px; }
     .r3-hud .r3-stage { top: calc(42px + env(safe-area-inset-top)); }
 }
-/* Com o cartão da entrega aberto, o recado cobriria o rosto do mascote. */
+/* Com a faixa da entrega aberta, o recado repetiria o título dela. */
 #game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) :is(.r3-toast, .r3-stage) { display: none; }
