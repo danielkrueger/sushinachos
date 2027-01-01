@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createSky, createLights, applyMood, turnSky, roadAt, shared, MOODS, SUN_LIGHT } from './atmosphere.js';
-import { CHUNK, createMaterials, createChunk, createSea, createHills, createObjects, createFinish } from './shore.js';
+import { CHUNK, createMaterials, createChunk, createSea, createHills, createObjects, createGate, createRestaurant } from './shore.js';
 import { createMascot } from './mascot.js';
 import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
@@ -12,7 +12,7 @@ import { createHint } from './hints.js';
 import { createGlance } from './glance.js';
 import { createPace } from './pace.js';
 
-const LANE = 2.1, STEADY = ['playing', 'arriving'];
+const LANE = 2.1, HOME = 9, STEADY = ['playing', 'arriving'];
 const QUALITY = {
     alta: { ratio: 2, shadow: 2048, bloom: true, samples: 4, chunks: 5 },
     media: { ratio: 1.5, shadow: 1024, samples: 2, chunks: 4 },
@@ -59,7 +59,7 @@ export async function createStage({ host, quality, onLost }) {
     for (let i = 0; i < QUALITY[level].chunks; i++) { await breathe(); chunks.push(createChunk(materials, i, fine)); }
     await breathe();
     // Etapas pares terminam na casa da família; ímpares, no restaurante.
-    const gates = [true, false].map(family => createFinish(materials, family)), finishes = gates.map(g => g.root);
+    const gates = [createGate(materials), createRestaurant(materials)], finishes = gates.map(g => g.root);
     const effects = createEffects(scene), rain = createRain(scene);
     const mascot = createMascot(), runner = new THREE.Group(), shade = contactShadow();
     runner.add(mascot.root); scene.add(...chunks, ...Object.values(objects).map(o => o.group), ...finishes, runner, shade);
@@ -106,7 +106,7 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     // ---- Partida em cena ----
-    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0, heat = 0;
+    let rules = null, shown = -1, time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0, heat = 0, turned = 0;
     const glance = createGlance();
 
     function resize(w, h) {
@@ -127,7 +127,9 @@ export async function createStage({ host, quality, onLost }) {
         chunks.forEach(c => { c.visible = false; });
         for (let w = first; w < first + shown; w++) { const c = chunks[((w % n) + n) % n]; c.visible = true; c.position.z = d - w * CHUNK; }
         const road = roadAt(d); shared.uTravel.value = d; shared.uCurve.value = road.curve; turnSky(road.turn + sunSide, scene, sun, hills);
-        finish.position.z = d - rules.stopAt() + 9; if (finish.position.z > -60) gates[rules.stage % 2].cheer(time); for (const f of finishes) f.visible = f === finish && f.position.z > -shared.uFar.value;
+        // O portal fica 9 m antes da parada; o restaurante, 9 m depois, fechando a rua.
+        const home = rules.stage % 2 === 1; finish.position.z = d - rules.stopAt() + (home ? -HOME : 9); shared.uEnd.value = home ? finish.position.z + 4.4 : -1e4;
+        if (finish.position.z > -60) gates[rules.stage % 2].cheer(time); for (const f of finishes) f.visible = f === finish && f.position.z > -shared.uFar.value;
         // Prende a sombra à grade do mapa para a borda não tremer com a pista andando.
         const texel = 52 / sun.shadow.mapSize.x; right.crossVectors(up, SUN_LIGHT).normalize(); over.crossVectors(SUN_LIGHT, right);
         const move = d % 8, snap = v => (((v * move) % texel) + texel) % texel;
@@ -156,7 +158,9 @@ export async function createStage({ host, quality, onLost }) {
         else if (r.jump > 0) { pose = 'jump'; phase = THREE.MathUtils.clamp(0.5 - r.jumpVelocity / 17, 0, 1); }
         const speed = menu || ['gameover', 'ended', 'delivery'].includes(r.state) ? 0 : r.speed;
         stride += dt * (speed ? 9 + speed * 0.34 : 0);
-        runner.position.set(x, y, 0); lean = damp(lean, shift, 14, dt); runner.rotation.set(0, Math.PI - lean * 0.45, -lean * 0.16);
+        // No restaurante a câmera continua atrás e é o mascote que se vira, com a fachada ao fundo.
+        const home = !menu && r.stage % 2 === 1; turned = home && r.arrivalTime > 0 ? calm ? 1 : damp(turned, 1, 9, dt) : 0;
+        runner.position.set(x, y, 0); lean = damp(lean, shift, 14, dt); runner.rotation.set(0, Math.PI * (1 - turned) - lean * 0.45, -lean * 0.16);
         runner.visible = y > -4; shade.position.x = x; shade.visible = y > -0.2; shade.scale.setScalar(Math.max(0.35, 1 - Math.max(0, y) * 0.35));
         mascot.pose(pose, phase, time, dt, glance(r, dt) * 2.6);
         // Na pimenta a massa fica vermelha, piscando quando está para acabar.
@@ -176,16 +180,16 @@ export async function createStage({ host, quality, onLost }) {
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
         const portrait = camera.aspect < 0.8, back = menu || r.arrivalTime > 0 ? 0 : 1;
         orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
-        const k = smoothstep(orbit, 0, 1), a = lerp(-2.81, 0, k), radius = lerp(portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
-        const height = lerp(1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
+        const k = smoothstep(orbit, 0, 1), a = lerp(home ? 0.16 : -2.81, 0, k), radius = lerp(home ? portrait ? 8 : 6.6 : portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
+        const height = lerp(home ? 1.9 : 1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
         // Em pé, a câmera abre um pouco para o lado do mar.
         // A mira passa sempre pelo mascote, para ele não sair do quadro no meio do giro.
         const ahead = 7 * k * k * k, open = k * k * k;
-        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
+        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? portrait ? 0.35 : 1.75 : portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
         camera.rotateZ(curve * (calm ? 0 : 22));
-        camera.fov = lerp(portrait ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
+        camera.fov = lerp(home ? portrait ? 64 : 44 : portrait ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
         // Em tela larga o painel fica à direita: o mascote abre espaço para ele no tutorial e na entrega.
         const wide = camera.aspect; camera.setViewOffset(wide, 1, wide > 1.3 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -218,7 +222,7 @@ export async function createStage({ host, quality, onLost }) {
             if (!fixed) change(pace.better());
         }
         time += dt; shared.uTime.value = calm ? 1 : time;
-        placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); drawHint(); canvas.classList.add('on');
+        placeWorld(rules.intro || rules.arrivalTime > 0 && rules.stage % 2 === 0); animate(dt); drawHud(); drawHint(); canvas.classList.add('on');
         if (rules.state === 'playing' && !rules.intro) watchFrames();
         paint(dt);
     }

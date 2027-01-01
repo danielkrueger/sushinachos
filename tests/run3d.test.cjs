@@ -101,3 +101,9 @@ test('quality drops only when slowness lasts, and each lost level is tried again
  assert.equal(p.measure(20),'media');assert.equal(p.better(),null);
  const phone=createPace('media');assert.equal(phone.better(),null);assert.equal(phone.measure(25),'baixa');assert.equal(phone.better(),'media');
 });
+test('every image the 3D scene loads is in the repository',()=>{
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'..','js','3d');
+ const used=fs.readdirSync(dir).filter(f=>f.endsWith('.js')).flatMap(f=>fs.readFileSync(path.join(dir,f),'utf8').match(/assets\/[\w./-]+\.(?:jpg|png|webp)/g)||[]);
+ assert.ok(used.includes('assets/fachada-letreiro.jpg'));
+ for(const f of used)assert.ok(fs.existsSync(path.join(__dirname,'..',f)),f);
+});

@@ -283,6 +283,43 @@ export function signs() {
     }, { repeat: false });
 }
 
+// Letreiro da fachada, recortado da logo oficial. Fica laranja até a imagem chegar.
+export function facadeSign() {
+    const t = draw(1024, 288, (c, w, h) => { c.fillStyle = '#f05c24'; c.fillRect(0, 0, w, h); }, { repeat: false }), image = new Image();
+    image.onload = () => { t.image.getContext('2d').drawImage(image, 0, 0); t.needsUpdate = true; };
+    image.src = 'assets/fachada-letreiro.jpg';
+    return t;
+}
+
+// Vidros e interior do restaurante numa textura só. De cima para baixo: andar de cima, salão e bandeiras.
+export function facade() {
+    return draw(1024, 1024, c => {
+        const rect = (color, x, y, w, h) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
+        // Andar de cima: vidro azul com o cacto, as listras coloridas e o reflexo do céu.
+        const sky = c.createLinearGradient(0, 0, 0, 340); sky.addColorStop(0, '#2c62a8'); sky.addColorStop(1, '#16294a'); rect(sky, 0, 0, 1024, 340);
+        rect('#b8862c', 250, 0, 110, 340); rect('#c8953a', 620, 0, 70, 340);
+        ['#f6c04d', '#2f8fd0', '#58a83e', '#e2412c', '#8a4fc0'].forEach((color, i) => { for (let k = 0; k < 3; k++) rect(color, 262 + (i + k * 5) * 27, 205, 15, 135); });
+        c.strokeStyle = '#4fc0ae'; c.lineCap = 'round'; c.lineWidth = 46; c.beginPath(); c.moveTo(140, 340); c.lineTo(140, 70); c.stroke();
+        c.lineWidth = 30; c.beginPath(); c.moveTo(140, 240); c.lineTo(70, 225); c.lineTo(66, 140); c.moveTo(140, 200); c.lineTo(206, 185); c.lineTo(210, 105); c.stroke();
+        c.strokeStyle = '#8fe0d0'; c.lineWidth = 4; for (const x of [128, 140, 152]) { c.beginPath(); c.moveTo(x, 335); c.lineTo(x, 65); c.stroke(); }
+        for (const x of [730, 880]) { rect('#d8dfe6', x, 70, 110, 80); rect('#31435c', x + 8, 78, 94, 64); rect('#d8dfe6', x + 52, 70, 6, 80); }
+        ['#e2412c', '#3aa655', '#d9468f', '#f6c04d'].forEach((color, i) => rect(color, 715 + i * 78, 215, 56, 125));
+        c.fillStyle = 'rgba(214,232,255,.2)'; for (const x of [60, 420, 800]) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 120, 0); c.lineTo(x - 40, 340); c.lineTo(x - 130, 340); c.fill(); }
+        // Salão: faixa verde, parede quente, bar, escada e a porta no meio.
+        const warm = c.createLinearGradient(0, 340, 0, 760); warm.addColorStop(0, '#8a4a24'); warm.addColorStop(0.5, '#d98a3c'); warm.addColorStop(1, '#6b3420'); rect(warm, 0, 340, 1024, 420);
+        rect('#1f7a4a', 0, 340, 1024, 54);
+        rect('#4a2616', 60, 440, 330, 150); for (let j = 0; j < 2; j++) { rect('#c98a4a', 66, 508 + j * 74, 318, 8); for (let i = 0; i < 17; i++) rect(['#e2412c', '#f6c04d', '#3aa655', '#f4efe2', '#2f8fd0'][(i * 3 + j) % 5], 74 + i * 18.5, 462 + j * 74, 10, 46); }
+        c.fillStyle = '#8f5730'; c.beginPath(); c.moveTo(650, 760); c.lineTo(900, 394); c.lineTo(960, 394); c.lineTo(720, 760); c.fill();
+        for (let i = 0; i < 9; i++) rect('#d9a066', 668 + i * 29, 716 - i * 41, 70, 11);
+        rect('#2a1710', 440, 420, 150, 340); rect('#f3a84c', 452, 432, 126, 328); rect('#2a1710', 511, 420, 6, 340);
+        for (const x of [110, 250, 395, 620, 800]) { const g = c.createRadialGradient(x, 430, 4, x, 430, 46); g.addColorStop(0, '#fff3c4'); g.addColorStop(0.35, '#ff9a3c'); g.addColorStop(1, 'rgba(255,140,50,0)'); c.fillStyle = g; c.fillRect(x - 46, 384, 92, 92); }
+        // Bandeiras do Japão e do México.
+        rect('#fbf7ee', 0, 760, 400, 264); c.fillStyle = '#d3202f'; c.beginPath(); c.arc(200, 892, 78, 0, 7); c.fill();
+        rect('#0f7a4a', 420, 760, 134, 264); rect('#fbf7ee', 554, 760, 133, 264); rect('#cf2436', 687, 760, 134, 264);
+        c.strokeStyle = '#4f7a35'; c.lineWidth = 9; c.beginPath(); c.arc(620, 900, 34, 0.1, 3.05); c.stroke(); c.fillStyle = '#7a4a24'; c.beginPath(); c.ellipse(620, 886, 20, 30, 0.5, 0, 7); c.fill();
+    }, { repeat: false });
+}
+
 export function coinFace() {
     return draw(256, 256, c => {
         const g = c.createRadialGradient(100, 90, 10, 128, 128, 130);

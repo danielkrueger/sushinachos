@@ -14,6 +14,7 @@ export const shared = {
     uTime: { value: 0 },
     uSky: { value: null },
     uTurn: { value: new THREE.Vector2(1, 0) },  // cosseno e seno do giro do céu nas curvas
+    uEnd: { value: -1e4 },                       // onde a rua termina: dali em diante só fica o que está fora dela
     uFar: { value: 185 }                         // distância em que a rua termina de sumir na névoa
 };
 const SUN_BASE = SUN.clone(), LIGHT_BASE = SUN_LIGHT.clone();
@@ -64,13 +65,17 @@ export function worldMaterial(material) {
     material.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, shared);
         shader.vertexShader = shader.vertexShader
-            .replace('#include <common>', `#include <common>\n${BEND}\nvarying vec3 vRay;`)
+            .replace('#include <common>', `#include <common>\n${BEND}\nuniform float uEnd;\nattribute vec2 anchor;\nvarying vec3 vRay;`)
             .replace('#include <project_vertex>', `
                 vec4 mvPosition = vec4(transformed, 1.);
                 #ifdef USE_INSTANCING
                     mvPosition = instanceMatrix * mvPosition;
                 #endif
-                mvPosition = bendWorld(modelMatrix * mvPosition);
+                mvPosition = modelMatrix * mvPosition;
+                // O restaurante fecha a rua: árvores, fios e postes que cairiam dentro dele descem inteiros para baixo do chão.
+                // anchor é o lugar de cada objeto no trecho. O próprio restaurante é um grupo espelhado (determinante negativo) e fica de fora.
+                if (determinant(mat3(modelMatrix)) > 0. && mvPosition.y > .3 && anchor.x < 6.6 && anchor.x > -9.6 && modelMatrix[3].z + anchor.y < uEnd - (anchor.x > 5. ? 4.4 : 0.)) mvPosition.y -= 60.;
+                mvPosition = bendWorld(mvPosition);
                 vRay = mvPosition.xyz - cameraPosition;
                 mvPosition = viewMatrix * mvPosition;
                 gl_Position = projectionMatrix * mvPosition;`);

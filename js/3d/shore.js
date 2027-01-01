@@ -14,7 +14,7 @@ export function createMaterials() {
         for (const k of ['map', 'bump']) { t[k].repeat.set(repeatX, repeatY); }
         return std({ map: t.map, bumpMap: t.bump, ...o });
     };
-    const plaster = tex.plaster(), leaf = tex.frond(), shop = tex.shopWindow(), signs = tex.signs();
+    const plaster = tex.plaster(), leaf = tex.frond(), shop = tex.shopWindow(), signs = tex.signs(), facade = tex.facade(), front = tex.facadeSign();
     return {
         road: surface(tex.asphalt(), 1, 1, { roughness: 0.7, bumpScale: 0.5, vertexColors: true }),
         walk: surface(tex.promenade(), 1, 1, { roughness: 0.66, bumpScale: 1.6, vertexColors: true }),
@@ -32,13 +32,17 @@ export function createMaterials() {
         leaf: std({ map: leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, vertexColors: true }),
         mural: std({ map: tex.murals(), roughness: 0.85 }),
         sign: std({ map: signs, emissiveMap: signs, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.85 }),
+        facade: std({ map: facade, emissiveMap: facade, emissive: '#ffffff', emissiveIntensity: 0.5, roughness: 0.25 }),
+        facadeSign: std({ map: front, emissiveMap: front, emissive: '#ffffff', emissiveIntensity: 0.45, roughness: 0.6 }),
         coin: std({ map: tex.coinFace(), roughness: 0.25, metalness: 0.55, emissive: '#ff9d1e', emissiveIntensity: 0.28 })
     };
 }
 
 // Junta todas as peças do mesmo material numa malha só: poucas chamadas de desenho no celular.
 export class Batch {
-    constructor(fine = true) { this.parts = new Map(); this.fine = fine; }
+    constructor(fine = true) { this.parts = new Map(); this.fine = fine; this.anchor = null; }
+    // Tudo o que paint juntar conta como um objeto só, plantado em x, z.
+    at(x, z, paint) { this.anchor = [x, z]; paint(); this.anchor = null; }
     add(material, geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
         const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
         g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)));
@@ -46,6 +50,9 @@ export class Batch {
         const count = g.attributes.position.count, c = new THREE.Color(color), colors = new Float32Array(count * 3);
         for (let i = 0; i < count; i++) { colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b; }
         g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        g.computeBoundingBox(); const box = g.boundingBox, [ax, az] = this.anchor || [(box.min.x + box.max.x) / 2, (box.min.z + box.max.z) / 2], anchors = new Float32Array(count * 2);
+        for (let i = 0; i < count; i++) { anchors[i * 2] = ax; anchors[i * 2 + 1] = az; }
+        g.setAttribute('anchor', new THREE.BufferAttribute(anchors, 2));
         if (material === 'wall') worldUV(g, 0.28);
         if (!this.parts.has(material)) this.parts.set(material, []);
         this.parts.get(material).push(g);
@@ -363,9 +370,9 @@ export function createChunk(materials, number, fine) {
         b.round('matte', '#6b4331', 0.2, 0.09, 2, 0.03, -7.85, 1.18, z - 1); b.box('matte', '#4f3226', 0.06, 0.07, 2, -7.85, 0.34, z - 1);
         for (const s of [-1, 1]) b.box('matte', '#5e3b2b', 0.06, 0.08, 1.24, -7.85, 0.72, z - 1 + s * 0.5, s * 0.64);
     }
-    for (const z of [-21, -45]) almond(b, rand, -6.5, z);
-    for (const z of [-9, -33]) palm(b, rand, -5.75 - rand() * 0.3, z, 5.6 + rand() * 1.3, -0.5 - rand() * 0.5);
-    for (const z of [-3, -27]) gullPost(b, -5.42, z);
+    for (const z of [-21, -45]) b.at(-6.5, z, () => almond(b, rand, -6.5, z));
+    for (const z of [-9, -33]) b.at(-5.75, z, () => palm(b, rand, -5.75 - rand() * 0.3, z, 5.6 + rand() * 1.3, -0.5 - rand() * 0.5));
+    for (const z of [-3, -27]) b.at(-5.42, z, () => gullPost(b, -5.42, z));
     // Bancos compridos de madeira encostados no guarda-corpo.
     for (const z of [-15, -38]) {
         b.round('matte', '#8f452c', 0.56, 0.5, 6, 0.03, -7.4, 0.39, z); b.round('matte', '#a9573a', 0.64, 0.07, 6.1, 0.02, -7.4, 0.67, z);
@@ -384,7 +391,8 @@ export function createChunk(materials, number, fine) {
     wiring(b, L, 24);
     tower(b, 21, -12 - rand() * 6, 9 + number % 3, ['#8fb0d8', '#d9b48c', '#9cc4bd'][number % 3]);
     if (number % 2 === 0) tower(b, 24, -36, 7 + number, '#c9d3dc');
-    papelPicado(b, -14); papelPicado(b, -38);
+    // O varal some bem antes do restaurante, para não tapar o letreiro.
+    for (const z of [-14, -38]) b.at(0, z - 30, () => papelPicado(b, z));
     return b.build(materials);
 }
 
@@ -613,35 +621,117 @@ export function createObjects(materials, fine) {
 // Quem espera a entrega, dos dois lados da rua, de braços para o alto e virado para o mascote.
 function crowd(materials, list, chefs) {
     const b = new Batch();
-    for (const [x, z, height, shirt, hair] of list) {
-        const u = height / 1.8, turn = Math.atan2(-x, 9 + z), c = Math.cos(turn), s = Math.sin(turn);
+    // look: o que muda em quem tem feição própria (bermuda, barba, cabelo comprido, boné...).
+    for (const [x, z, height, shirt, hair, look = {}] of list) {
+        const skin = look.skin || '#e0a47c', w = look.wide || 1, pants = look.pants || (chefs ? '#3a3f4d' : '#3f5f86'), u = height / 1.8, turn = Math.atan2(x, 9 + z) * 0.6, c = Math.cos(turn), s = Math.sin(turn);
         const put = (geometry, color, px, py, pz, sx = 1, sy = 1, sz = 1) => b.add('matte', geometry, color, x + (px * c - pz * s) * u, py * u, z + (-px * s - pz * c) * u, 0, 0, 0, u * sx, u * sy, u * sz);
         for (const q of [-1, 1]) {
-            put(new THREE.CapsuleGeometry(0.1, 0.5, 4, 10), chefs ? '#3a3f4d' : '#3f5f86', q * 0.12, 0.38, 0); put(new THREE.SphereGeometry(0.12, 12, 8), '#5a3426', q * 0.12, 0.07, 0.05, 1, 0.6, 1.3);
-            put(new THREE.CapsuleGeometry(0.062, 0.42, 4, 10), shirt, q * 0.3, 1.5, 0); put(new THREE.SphereGeometry(0.085, 12, 10), '#e0a47c', q * 0.3, 1.82, 0);
+            put(new THREE.CapsuleGeometry(0.1, 0.5, 4, 10), look.short ? skin : pants, q * 0.12 * w, 0.38, 0, look.short ? 0.72 : 1, 1, look.short ? 0.72 : 1); put(new THREE.SphereGeometry(0.12, 12, 8), look.shoes || '#5a3426', q * 0.12, 0.07, 0.05, 1, 0.6, 1.3);
+            if (look.short) put(new THREE.CylinderGeometry(0.12, 0.135, 0.34, 12), pants, q * 0.115 * w, 0.66, 0);
+            if (look.dog) { put(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), skin, q * 0.21, 1.06, 0.14); put(new THREE.SphereGeometry(0.07, 10, 8), skin, q * 0.13, 1, 0.3); }
+            else { put(new THREE.CapsuleGeometry(0.062, 0.42, 4, 10), look.short ? skin : shirt, q * 0.3 * w, 1.5, 0); put(new THREE.SphereGeometry(0.09, 12, 10), shirt, q * 0.27 * w, 1.27, 0); put(new THREE.SphereGeometry(0.085, 12, 10), skin, q * 0.3 * w, 1.82, 0); }
             put(new THREE.SphereGeometry(0.026, 8, 6), '#2b1a1c', q * 0.08, 1.63, 0.2);
         }
-        put(new THREE.CapsuleGeometry(0.23, 0.36, 6, 16), shirt, 0, 1.02, 0); put(new THREE.SphereGeometry(0.215, 18, 14), '#e0a47c', 0, 1.6, 0);
+        put(new THREE.CapsuleGeometry(0.23, 0.36, 6, 16), shirt, 0, 1.02, 0, w, 1, w); put(new THREE.SphereGeometry(0.215, 18, 14), skin, 0, 1.6, 0);
         put(new THREE.SphereGeometry(0.235, 18, 10, 0, Math.PI * 2, 0, 1.5), hair, 0, 1.64, -0.035); put(new THREE.SphereGeometry(0.05, 10, 8), '#c8433a', 0, 1.52, 0.19, 1.2, 0.5, 0.6);
-        if (chefs) { put(new THREE.CylinderGeometry(0.19, 0.17, 0.2, 16), '#fffaf0', 0, 1.88, 0); put(new THREE.SphereGeometry(0.24, 16, 10), '#fffaf0', 0, 2.02, 0, 1, 0.55, 1); }
+        if (look.beard) put(new THREE.SphereGeometry(0.222, 18, 10, 0, Math.PI * 2, 1.95, 1.2), look.beard, 0, 1.605, 0.012);
+        if (look.long) { // cabelo comprido e ondulado, atrás e dos lados do rosto
+            for (const q of [-1, 1]) for (let k = 0; k < 4; k++) put(new THREE.SphereGeometry(0.1, 10, 8), hair, q * (0.19 + (k % 2) * 0.035), 1.6 - k * 0.115, -0.03, 0.8, 1, 0.9);
+            put(new THREE.SphereGeometry(0.2, 12, 10), hair, 0, 1.42, -0.12, 1, 1.35, 0.6);
+        }
+        if (look.fringe) for (const q of [-1, 0, 1]) put(new THREE.SphereGeometry(0.085, 10, 8), hair, q * 0.1, 1.76, 0.14, 1, 0.7, 0.8);
+        if (look.cap) { put(new THREE.SphereGeometry(0.245, 18, 10, 0, Math.PI * 2, 0, 1.45), look.cap, 0, 1.67, 0); put(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 16), look.cap, 0, 1.71, 0.2, 1, 1, 1.1); }
+        if (look.chain) put(new THREE.TorusGeometry(0.12, 0.014, 6, 18), look.chain, 0, 1.28, 0.2, 1, 1.1, 1);
+        if (look.dog) { // cachorrinho no colo
+            put(new THREE.SphereGeometry(0.15, 12, 10), look.dog, 0, 1.12, 0.3, 1, 1, 0.9); put(new THREE.SphereGeometry(0.115, 12, 10), look.dog, 0.04, 1.3, 0.36);
+            for (const q of [-1, 1]) { put(new THREE.ConeGeometry(0.04, 0.09, 8), look.dog, 0.04 + q * 0.07, 1.41, 0.35); put(new THREE.SphereGeometry(0.016, 6, 5), '#2b1a1c', 0.04 + q * 0.04, 1.32, 0.465); }
+            put(new THREE.SphereGeometry(0.022, 6, 5), '#2b1a1c', 0.04, 1.285, 0.475);
+        }
+        if (chefs && !look.owner) { put(new THREE.CylinderGeometry(0.19, 0.17, 0.2, 16), '#fffaf0', 0, 1.88, 0); put(new THREE.SphereGeometry(0.24, 16, 10), '#fffaf0', 0, 2.02, 0, 1, 0.55, 1); }
     }
     return b.build(materials);
 }
 
-// Chegada: portal torii com letreiro, lanternas, papel picado e a turma esperando. Família nas entregas, cozinha na volta.
-export function createFinish(materials, family) {
-    const b = new Batch(), root = new THREE.Group(), people = family
-        ? [[-2.9, -6.6, 1.8, '#3fa9c9', '#3b2a20'], [-3, -5.2, 1.15, '#f6c04d', '#6b4a2f'], [-2.8, -3.6, 1.65, '#d9668a', '#2b1a14'], [2.9, -6.3, 1.1, '#e2412c', '#2b211c'], [2.9, -4.9, 1.75, '#58a83e', '#554033'], [3, -3.3, 1.6, '#7b4fc0', '#8a5a34']]
-        : [[-2.9, -6.4, 1.8, '#fffaf0', '#2c2723'], [-2.9, -4.6, 1.65, '#fffaf0', '#6b4a2f'], [2.9, -6, 1.7, '#fffaf0', '#3b2a20'], [3, -4.2, 1.85, '#e2412c', '#2b1a14']];
-    const groups = [0, 1].map(k => crowd(materials, people.filter((_, i) => i % 2 === k), !family));
+// Chegada na casa da família: portal torii com letreiro, lanternas e a turma esperando.
+export function createGate(materials) {
+    const b = new Batch(), root = new THREE.Group(), people = [[-2.9, -6.6, 1.8, '#3fa9c9', '#3b2a20'], [-3, -5.2, 1.15, '#f6c04d', '#6b4a2f'], [-2.8, -3.6, 1.65, '#d9668a', '#2b1a14'], [2.9, -6.3, 1.1, '#e2412c', '#2b211c'], [2.9, -4.9, 1.75, '#58a83e', '#554033'], [3, -3.3, 1.6, '#7b4fc0', '#8a5a34']];
+    const groups = [0, 1].map(k => crowd(materials, people.filter((_, i) => i % 2 === k), false));
     for (const s of [-1, 1]) {
         b.add('gloss', new THREE.CylinderGeometry(0.24, 0.3, 6.2, 20), '#d23a26', s * 3.9, 3.1, 0, 0, 0, s * 0.035); b.add('matte', new THREE.CylinderGeometry(0.42, 0.48, 0.6, 20), '#2b1a1c', s * 4, 0.3, 0);
         for (let k = 0; k < 3; k++) lantern(b, s * (1.6 + k * 0.85), 4.05 - (k % 2) * 0.25, 0, k % 2 ? '#ffe2a8' : '#ff5a3c', 1.4);
     }
     b.round('gloss', '#d23a26', 8.6, 0.34, 0.4, 0.08, 0, 4.85, 0);
     for (let k = -6; k <= 6; k++) { b.round('gloss', '#d23a26', 0.86, 0.36, 0.62, 0.05, k * 0.82, 6.15 + k * k * 0.014, 0, 0, 0, k * 0.034); b.round('matte', '#2b1a1c', 0.88, 0.16, 0.84, 0.04, k * 0.84, 6.42 + k * k * 0.015, 0, 0, 0, k * 0.036); }
-    b.round('matte', '#3a1512', 5, 0.98, 0.2, 0.05, 0, 5.47, 0.06); for (const s of [0, 1]) b.add('sign', signPlane(family ? 8 : 0, 4.7, 0.78), '#ffffff', 0, 5.47, s ? -0.06 : 0.18, 0, s * Math.PI, 0);
+    b.round('matte', '#3a1512', 5, 0.98, 0.2, 0.05, 0, 5.47, 0.06); for (const s of [0, 1]) b.add('sign', signPlane(8, 4.7, 0.78), '#ffffff', 0, 5.47, s ? -0.06 : 0.18, 0, s * Math.PI, 0);
     for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) b.add('paint', new THREE.PlaneGeometry(0.566, 0.5), (i + j) % 2 ? '#fff6e4' : '#2b1a1c', -3.11 + i * 0.566, 0.008, 0.5 - j * 0.5, -Math.PI / 2);
     root.add(b.build(materials), ...groups);
-    return { root, cheer(time) { groups.forEach((g, k) => { g.position.y = Math.abs(Math.sin(time * 6 + k * 1.6)) * 0.16; }); } };
+    return { root, cheer: time => cheer(groups, time) };
+}
+const cheer = (groups, time) => groups.forEach((g, k) => { g.position.y = Math.abs(Math.sin(time * 6 + k * 1.6)) * 0.16; });
+
+// Chegada na volta: a fachada do Sushinachos do Gravatá fecha o fim da rua, de frente para quem corre.
+// Medidas como se vê na tela (x para a direita, +z para a rua). As voltas são espelhadas no CSS, então o grupo é espelhado aqui.
+export function createRestaurant(materials) {
+    const b = new Batch(), root = new THREE.Group(), L = -6.6, R = 5.5, mid = (L + R) / 2, W = R - L, lime = '#a4d62a', orange = '#ff7434', pink = '#d1338f', black = '#1d1a20';
+    // Recorte da textura da fachada, em pixels.
+    const pane = (x, y, z, w, h, u, v, uw, vh) => {
+        const g = new THREE.PlaneGeometry(w, h), uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (u + uv.getX(i) * uw) / 1024, 1 - (v + (1 - uv.getY(i)) * vh) / 1024);
+        b.add('facade', g, '#ffffff', x, y, z);
+    };
+    // Calçada com a faixa tátil e o meio-fio.
+    b.box('matte', '#b9b4ae', 18, 0.17, 4.4, 1.2, 0.085, 2.2); b.box('matte', '#b5564a', 18, 0.02, 0.42, 1.2, 0.18, 3.1); b.box('matte', '#f2ede2', 18, 0.2, 0.2, 1.2, 0.1, 4.45);
+    b.box('matte', '#8a4a34', W, 0.06, 2, mid, 0.2, 0.9);
+    // Salão recuado e andar de vidro.
+    pane(mid, 1.5, -1.5, W, 2.6, 0, 340, 1024, 420); b.box('matte', '#7a4028', W, 0.08, 1.7, mid, 0.2, -0.7); b.box('matte', '#1f7a4a', W, 0.34, 0.1, mid, 2.5, 0.02);
+    for (const x of [L, R]) b.box('wall', pink, 0.14, 2.8, 1.6, x, 1.4, -0.75);
+    pane(mid, 3.72, 0, W - 0.5, 1.75, 0, 0, 1024, 340);
+    for (let k = 0; k <= 9; k++) b.box('metal', '#c9d2da', k % 3 ? 0.025 : 0.07, 1.75, 0.05, L + 0.25 + k * (W - 0.5) / 9, 3.72, 0.02);
+    b.box('wall', '#d8cbb8', W - 0.4, 3.4, 0.2, mid, 4.1, -0.25);
+    // Marquise amarela e platibanda laranja, com a moldura do letreiro na frente.
+    b.round('gloss', '#ffce3a', W + 0.9, 0.34, 1.9, 0.05, mid, 2.83, 0.75);
+    b.round('matte', orange, W + 0.4, 1.5, 0.5, 0.06, mid, 5.3, 0.3, 0.13); b.round('matte', '#ffce3a', 5.75, 1.84, 0.3, 0.05, 0, 5.4, 0.55, 0.13);
+    b.add('facadeSign', new THREE.PlaneGeometry(5.5, 1.55), '#ffffff', 0, 5.4, 0.72, 0.13);
+    for (let k = 0; k <= 4; k++) b.box('matte', '#26304f', 0.04, 0.75, 0.04, -2.8 + k * 1.4, 6.6, 0.3, 0.5);
+    b.box('matte', '#26304f', 5.7, 0.045, 0.045, 0, 6.92, 0.48);
+    // Bandeiras na marquise.
+    pane(-1.5, 2.95, 1.74, 1.05, 0.7, 0, 760, 400, 264); pane(1.5, 2.95, 1.74, 1.05, 0.7, 420, 760, 401, 264);
+    // Varanda: colunas, guarda-corpo, bancos, mesas amarelas e a mureta verde recortada.
+    for (const x of [L + 0.1, -4.2, -1.9, 1.9, 3.7, R - 0.1]) b.box('matte', black, 0.09, 2.6, 0.09, x, 1.4, 1.6);
+    for (const [x1, x2] of [[L + 0.1, -1.9], [1.9, R - 0.1]]) {
+        const w = x2 - x1, x = (x1 + x2) / 2;
+        for (const y of [0.72, 1.08]) b.box('matte', black, w, 0.05, 0.05, x, y, 1.6);
+        b.round('matte', '#b9713c', w * 0.9, 0.07, 0.42, 0.02, x, 0.66, 1.15); for (const y of [0.88, 1.06]) b.round('matte', '#b9713c', w * 0.9, 0.12, 0.06, 0.02, x, y, 0.92);
+        for (let k = 0; k <= 4; k++) for (const z of [0.95, 1.32]) b.box('matte', orange, 0.06, 0.48, 0.06, x + (k / 4 - 0.5) * w * 0.86, 0.42, z);
+        b.box('matte', lime, w, 0.24, 0.2, x, 0.3, 1.82);
+        for (let k = 0, n = Math.round(w / 0.3); k < n; k++) b.add('matte', new THREE.CylinderGeometry(0.15, 0.15, 0.2, 12), lime, x1 + (k + 0.5) * w / n, 0.42, 1.82, Math.PI / 2);
+    }
+    for (const x of [-5.6, -4.4, -3.2, 3.2, 4.4]) {
+        for (const s of [-1, 1]) b.round('gloss', '#ffc81f', 0.2, 0.95, 0.75, 0.06, x + s * 0.42, 0.7, -0.75);
+        b.round('matte', '#8a4a2a', 0.55, 0.06, 0.7, 0.02, x, 0.9, -0.75); lantern(b, x, 2.05, -0.3, x % 2 > 0 ? '#ffe2a8' : '#ff5a3c', 1);
+    }
+    b.round('gloss', '#22b3ac', 0.9, 0.07, 0.5, 0.02, -1.3, 0.95, 0.5); for (const s of [-1, 1]) b.box('gloss', '#22b3ac', 0.07, 0.75, 0.4, -1.3 + s * 0.38, 0.58, 0.5);
+    for (const s of [-1, 1]) b.box('matte', '#c8303c', 0.16, 0.02, 1.5, s * 1.35, 0.24, 1.2, 0, s * 0.35);
+    // Quintal rosa: cactos, balanço laranja e varal de lâmpadas.
+    b.box('wall', pink, 4.2, 3.5, 0.2, R + 2.1, 1.5, -0.1); b.box('wall', lime, 4.2, 0.14, 0.3, R + 2.1, 3.28, -0.05); b.round('wall', lime, 0.55, 4.1, 0.8, 0.05, R + 4.2, 1.7, 0.2); b.box('matte', lime, 4, 0.3, 0.5, R + 2, 0.3, 0.3);
+    for (const [x, h] of [[0.35, 1.9], [0.8, 1.3], [1.6, 1.1], [2.3, 2], [3.1, 1.5], [3.6, 2.1]]) {
+        b.add('matte', new THREE.CapsuleGeometry(0.09, h, 4, 8), '#3f8a44', R + x, 0.4 + h / 2, 0.3); b.add('matte', new THREE.CapsuleGeometry(0.06, 0.35, 4, 8), '#4a9a4c', R + x + 0.17, 0.5 + h * 0.6, 0.3, 0, 0, -0.35);
+    }
+    for (const x of [0.75, 3.25]) for (const s of [-1, 1]) b.box('matte', orange, 0.1, 2.6, 0.1, R + x, 1.42, 1.25 + s * 0.45, s * -0.34);
+    b.box('matte', orange, 2.7, 0.11, 0.11, R + 2, 2.66, 1.25); b.round('matte', '#9a4f35', 1.9, 0.08, 0.5, 0.02, R + 2, 0.72, 1.3); b.round('matte', '#9a4f35', 1.9, 0.4, 0.06, 0.02, R + 2, 0.98, 1.06, -0.15);
+    for (const s of [-0.85, 0.85]) b.box('matte', '#e9dcc0', 0.025, 1.9, 0.025, R + 2 + s, 1.7, 1.25);
+    for (const [s, color] of [[-1, '#2f8fd0'], [-0.84, '#e2412c'], [0.9, '#fff0e0'], [1.04, '#d9468f']]) b.add('matte', new THREE.SphereGeometry(0.13, 10, 8), color, R + 2 + s, 2.62, 1.36);
+    for (let k = 0; k <= 10; k++) b.add('glow', new THREE.SphereGeometry(0.055, 8, 6), ['#ffe2a8', '#ff8a5c', '#ffd24d'][k % 3], R + k * 0.4, 3.15 - Math.sin(k / 10 * Math.PI) * 0.32, 0.9);
+    // Os donos recebem o mascote: Juliano com a esposa, os dois filhos e o cachorrinho; Jean do outro lado, com a cozinha.
+    // O grupo gira meia volta para olhar a rua, então aqui x e z entram com o sinal trocado.
+    const white = '#fbf8f2', home = { owner: true, short: true, shoes: '#f4f1ea' }, people = [
+        [2.2, -3, 1.88, white, '#241a17', { ...home, wide: 1.25, beard: '#2b1f1b', pants: '#e9e6df' }],
+        [1.2, -3.3, 1.7, white, '#c79a5c', { ...home, long: true, pants: '#e3c9a0', dog: '#fff6e8' }],
+        [2.85, -3.3, 1.74, white, '#33221b', { ...home, fringe: true, pants: '#f1efe9' }],
+        [1.7, -4, 1.28, white, '#a87a4a', { ...home, long: true, pants: '#f1efe9' }],
+        [-1.95, -3.6, 1.84, '#1d2440', '#4a3526', { owner: true, wide: 1.1, beard: '#7a5236', cap: '#f4f4f2', chain: '#e8c25a', pants: '#20222b', shoes: '#f7f7f5' }],
+        [-2.7, -3.1, 1.7, '#fffaf0', '#3b2a20'], [-3.35, -3.4, 1.78, '#e2412c', '#2b1a14']];
+    const groups = [0, 1].map(k => crowd(materials, people.filter((_, i) => i % 2 === k), true)); const team = new THREE.Group(); team.add(...groups); team.rotation.y = Math.PI; team.position.y = 0.17; // em cima da calçada
+    root.add(b.build(materials), team); root.scale.x = -1;
+    return { root, cheer: time => cheer(groups, time) };
 }
