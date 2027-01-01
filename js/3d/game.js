@@ -29,8 +29,8 @@ function contactShadow() {
 const HUD = `<div class="r3-progress" aria-hidden="true"><i></i></div><p class="r3-stage"></p><p class="r3-toast" role="status"></p><div class="r3-fade"></div>`;
 
 // Monta a orla uma vez só; cada partida é um Runner3D que pede o desenho de si mesmo.
-// quality: 'auto' ou um nível fixo. onSlow: nem a baixa deu conta. onLost: o navegador tirou o WebGL.
-export async function createStage({ host, quality, onSlow, onLost }) {
+// quality: 'auto' ou um nível fixo. onLost: o navegador tirou o WebGL.
+export async function createStage({ host, quality, onLost }) {
     // Os letreiros são pintados em canvas: espera a fonte, mas não trava sem internet.
     await Promise.race([document.fonts.load('84px "Fredoka One"').catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
 
@@ -90,16 +90,14 @@ export async function createStage({ host, quality, onSlow, onLost }) {
         hills.children[0].visible = side > 0; hills.children[1].visible = side < 0;
         for (const m of [materials.sign, materials.coin]) for (const t of new Set([m.map, m.emissiveMap])) if (t) { t.repeat.x = side; t.offset.x = side < 0 ? 1 : 0; }
     }
-    const watch = { time: -1.5, frames: 0, slow: 0, last: 0 };
+    const watch = { time: -1.5, frames: 0, last: 0 };
     function watchFrames() {
         const now = performance.now(), real = (now - watch.last) / 1000; watch.last = now;
         if (fixed || real > 0.5) return;
         watch.time += real; if (watch.time > 0) watch.frames++;
         if (watch.time < 2) return;
         const fps = watch.frames / watch.time; watch.frames = 0; watch.time = 0;
-        if (level !== 'baixa') { if (fps < 48) { applyQuality(LEVELS[LEVELS.indexOf(level) + 1]); watch.time = -1.5; } }
-        // Três medições seguidas abaixo de 24 na baixa: a próxima corrida abre em 2D.
-        else { watch.slow = fps < 24 ? watch.slow + 1 : 0; if (watch.slow === 3) onSlow(); }
+        if (level !== 'baixa' && fps < 48) { applyQuality(LEVELS[LEVELS.indexOf(level) + 1]); watch.time = -1.5; }
     }
 
     // ---- Partida em cena ----
@@ -232,7 +230,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
         setQuality(name) {
             const target = name === 'auto' ? first : name;
             if (target === 'alta' && !fine || QUALITY[target].chunks > chunks.length) return false;
-            fixed = name !== 'auto'; watch.slow = 0; applyQuality(target); return true;
+            fixed = name !== 'auto'; applyQuality(target); return true;
         },
         musicFor: stage => MOODS[stage % MOODS.length].music,
         createGame: (w, h, done) => new Runner3D(self, w, h, done),
@@ -242,7 +240,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
     return self;
 }
 
-// A mesma partida do jogo 2D, com outro desenho. Interface igual à das classes de js/pizza-*.js.
+// Uma partida: as regras de RunnerRules com o desenho do cenário. Interface igual à das classes de js/pizza-*.js.
 class Runner3D extends RunnerRules {
     constructor(stage, w, h, done) { super(w, h, done); this.stage3d = stage; this.elapsed = 0; this.intro = true; stage.resize(w, h); }
     update(dt) { this.intro = false; this.elapsed += dt; super.update(dt); }

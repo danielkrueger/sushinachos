@@ -3,9 +3,9 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 function game(name,w=390,h=844,done=()=>{}) {
- const scope=vm.createContext({Math});
- vm.runInContext(fs.readFileSync(`js/pizza-${name}.js`,'utf8')+`;this.Game=Pizza${name[0].toUpperCase()+name.slice(1)}Game;`,scope);
- const g=new scope.Game({getContext:()=>({})},w,h,done);g.start();return g;
+ const scope=vm.createContext({Math}),runner=name==='runner';
+ vm.runInContext(fs.readFileSync(`js/pizza-${name}.js`,'utf8')+`;this.Game=${runner?'RunnerRules':`Pizza${name[0].toUpperCase()+name.slice(1)}Game`};`,scope);
+ const g=runner?new scope.Game(w,h,done):new scope.Game({getContext:()=>({})},w,h,done);g.start();return g;
 }
 test('runner keeps collected John Coin on following frames',()=>{
  const g=game('runner');g.objects=[{lane:1,z:.1,kind:'coin'}];g.update(.02);assert.equal(g.coins,5);g.update(.02);assert.equal(g.score,5);
@@ -64,60 +64,6 @@ test('ninja John Coin uses the coin sound path and fast defeat transition',()=>{
 test('ninja end timer is singular and destroyed games cannot report',()=>{
  let n=0;const g=game('ninja',390,844,()=>n++);g.gameOver();g.gameOver();g.update(1);g.update(1);assert.equal(n,1);const other=game('ninja',390,844,()=>n++);other.gameOver();other.destroy();other.update(1);assert.equal(n,1);
 });
-test('perspective stays finite after portrait and landscape resizes',()=>{
- const g=game('runner');for(const [w,h] of [[390,844],[1000,720],[844,390]]){g.resize(w,h);for(const z of [-5,0,75]){const p=g.project(2,1,z);assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.s>0);}}
-});
-function sceneryFrame(distance) {
- const calls=[];
- const gradient={addColorStop(){}};
- const ctx=new Proxy({}, {get:(_,key)=>key==='createLinearGradient'?()=>gradient:()=>{},set:()=>true});
- const scope=vm.createContext({Math,JohnArt:{oval(){},poly(){},john(){},box(){}}});
- vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Game=PizzaRunnerGame',scope);
- const g=new scope.Game({getContext:()=>ctx},390,844,()=>{});
- g.building=(side,z,id)=>calls.push({kind:'building',side,z,id});
- g.palm=(side,z)=>calls.push({kind:'palm',side,z});
- g.distance=distance;g.render();return calls;
-}
-test('buildings keep their appearance and move continuously across a street segment boundary',()=>{
- const before=sceneryFrame(11.99),after=sceneryFrame(12.01);
- const building=before.find(o=>o.kind==='building'&&o.side===1&&Math.abs(o.z)<.1);
- const next=after.find(o=>o.kind==='building'&&o.side===building.side&&o.id===building.id);
- assert.ok(next,'same building must remain present');assert.ok(Math.abs(next.z-building.z+.02)<1e-8,'building must advance 2 cm, not teleport 12 m');
-});
-test('palms stay visible as they pass the player instead of disappearing at z=0',()=>{
- const after=sceneryFrame(11.01);
- assert.ok(after.some(o=>o.kind==='palm'&&o.side===1&&Math.abs(o.z+.01)<1e-8));
-});
-test('near-camera walls are clipped without projecting vertices behind the camera',()=>{
- const drawn=[];const scope=vm.createContext({Math,JohnArt:{poly(c,points){drawn.push(points);}}});
- vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Game=PizzaRunnerGame',scope);
- const g=new scope.Game({getContext:()=>({})},390,844,()=>{});
- const depths=[];const project=g.project.bind(g);g.project=(x,y,z)=>{depths.push(z);return project(x,y,z);};
- g.quad([[4,0,-10],[4,0,1],[4,5,1],[4,5,-10]],'#fff');
- assert.equal(drawn.length,1);assert.ok(depths.every(z=>z>=-7.5));
- assert.ok(drawn[0].every(point=>point.every(Number.isFinite)));
- g.quad([[4,0,-12],[4,0,-10],[4,5,-10],[4,5,-12]],'#fff');assert.equal(drawn.length,1);
-});
-test('street-facing walls remain while the front of a building passes behind the camera',()=>{
- assert.ok(sceneryFrame(20).some(o=>o.kind==='building'&&o.side===1&&o.id===1&&o.z===-8));
- for(const boundary of [24,120,1200]) {
-  const before=sceneryFrame(boundary-.01),after=sceneryFrame(boundary+.01);
-  for(const b of before.filter(o=>o.kind==='building'&&o.z>0&&o.z<120)){
-   const next=after.find(o=>o.kind===b.kind&&o.side===b.side&&o.id===b.id);
-   assert.ok(next);assert.ok(Math.abs(next.z-b.z+.02)<1e-7);
-  }
- }
-});
-test('runner inverts beach and building sides between delivery and return stages',()=>{
- const scope=vm.createContext({Math,JohnArt:{oval(){},poly(){},john(){},box(){}}});
- vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Game=PizzaRunnerGame',scope);
- const g=new scope.Game({getContext:()=>({})},390,844,()=>{});
- assert.equal(g.beachSide(),-1);assert.equal(g.buildingSide(),1);
- g.stage=1;
- assert.equal(g.beachSide(),1);assert.equal(g.buildingSide(),-1);
- g.stage=2;
- assert.equal(g.beachSide(),-1);assert.equal(g.buildingSide(),1);
-});
 test('catcher draws falling food in front of John',()=>{
  const order=[];const ctx=new Proxy({}, {get:()=>()=>{},set:()=>true});
  const scope=vm.createContext({Math,JohnArt:{kitchen(){order.push('background');},food(){order.push('food');},box(){}}});
@@ -133,17 +79,6 @@ test('missed pizza lands on the visible floor instead of falling below it',()=>{
  const g=game('catcher');g.spawnTimer=99;g.items=[{type:'pizza',x:20,y:g.h-50,speed:0,rotation:0,rotSpeed:0,mustCatch:true}];
  g.update(.016);assert.equal(g.items.length,0);assert.equal(g.lives,2);
 });
-test('runner palms, including crowns, fit between curb and buildings on mobile and desktop',()=>{
- const g=game('runner');const layout=g.sceneryLayout;
- const wall=layout.buildingCenter-layout.buildingWidth/2;
- assert.ok(layout.palmX-.34>3.6,'planting bed must be outside the curb');
- assert.ok(layout.palmX+.34<layout.sidewalkEdge,'planting bed must be on sidewalk');
- for(const [w,h] of [[320,740],[390,844],[1000,650]]) {
-  g.resize(w,h);const palm=g.project(layout.palmX,4.3,12),facade=g.project(wall,4.3,12);
-  assert.ok(palm.x+palm.s*1.1<facade.x,'even the widest crown must clear the wall');
- }
-});
-
 test('mixed challenges include repeated actions instead of strict alternation',()=>{
  const g=game('runner');let previous=null, mixed=0;
  for(let i=0;i<500;i++) {

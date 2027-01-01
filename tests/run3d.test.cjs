@@ -5,30 +5,29 @@ const path=require('node:path');
 const vm=require('node:vm');
 const own=fs.readdirSync('js/3d').filter(f=>f.endsWith('.js')).map(f=>path.join('js/3d',f));
 
-function boot({search='',webgl=true,importmap=true,saved={}}={}){
+function boot({webgl=true,importmap=true,saved={}}={}){
  const window={},store=new Map(Object.entries(saved));
- vm.runInNewContext(fs.readFileSync('js/3d/boot.js','utf8'),{window,URLSearchParams,console,location:{search},HTMLScriptElement:{supports:()=>importmap},
+ vm.runInNewContext(fs.readFileSync('js/3d/boot.js','utf8'),{window,console,HTMLScriptElement:{supports:()=>importmap},
   localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},
   document:{createElement:()=>({getContext:()=>webgl?{getExtension:()=>null}:null})}});
  return {run:window.SushinachosRun3D,store};
 }
-test('3D is the default only with WebGL2 and import maps, and 2D stays available',()=>{
- assert.equal(boot().run.wanted(),true);
- for(const options of [{webgl:false},{importmap:false},{search:'?3d=0'},{saved:{sushinachosRunnerGraphics:'2d'}},{saved:{sushinachosRunnerSlow:'1'}}])assert.equal(boot(options).run.wanted(),false,JSON.stringify(options));
+test('the runner opens only with WebGL2 and import maps, and an old 2D choice falls back to auto',()=>{
+ assert.equal(boot().run.supported(),true);
+ for(const options of [{webgl:false},{importmap:false}])assert.equal(boot(options).run.supported(),false,JSON.stringify(options));
+ const {run}=boot({saved:{sushinachosRunnerGraphics:'2d',sushinachosRunnerSlow:'1'}});assert.equal(run.choice(),'auto');assert.equal(run.supported(),true);
 });
-test('choosing a quality is remembered and clears the slow device mark',()=>{
- const {run,store}=boot({saved:{sushinachosRunnerSlow:'1'}});
- assert.equal(run.choice(),'2d');run.choose('baixa');
- assert.equal(run.wanted(),true);assert.equal(store.get('sushinachosRunnerGraphics'),'baixa');assert.equal(store.has('sushinachosRunnerSlow'),false);
+test('choosing a quality is remembered',()=>{
+ const {run,store}=boot();run.choose('baixa');assert.equal(run.choice(),'baixa');assert.equal(store.get('sushinachosRunnerGraphics'),'baixa');
  run.choose('auto');assert.equal(store.has('sushinachosRunnerGraphics'),false);
 });
-test('the 3D runner only draws: it inherits the 2D rules and overrides none of them',()=>{
+test('the 3D runner only draws: it inherits the rules and overrides none of them',()=>{
  const body=fs.readFileSync('js/3d/game.js','utf8').split('class Runner3D extends RunnerRules')[1];
  assert.ok(body);
  const methods=[...body.matchAll(/^    (\w+)\(.*\{/gm)].map(m=>m[1]).sort();
  assert.deepEqual(methods,['constructor','onCoin','preview','render','resize','update']);
 });
-test('a live 3D run can move to the 2D runner with its state',()=>{
+test('a live run can move to a rebuilt scene with its state',()=>{
  const main=fs.readFileSync('js/main.js','utf8');
  const skipped=JSON.parse(main.match(/Object\.keys\(new RunnerRules\(1, 1, null\)\)\) if \(!(\[.*?\])/)[1].replaceAll("'",'"'));
  const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);

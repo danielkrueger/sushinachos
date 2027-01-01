@@ -1,6 +1,6 @@
 # Sushinachos Play 🍣🌮
 
-Três jogos arcade para o restaurante de comida mexicana e japonesa **Sushinachos**, desenvolvidos em JavaScript puro e Canvas 2D, sem dependências de build.
+Três jogos arcade para o restaurante de comida mexicana e japonesa **Sushinachos**, desenvolvidos em JavaScript puro, Canvas 2D e Three.js, sem etapa de build.
 
 ## Executar
 
@@ -12,7 +12,7 @@ Abra http://127.0.0.1:8765. O servidor deve continuar aberto durante os testes.
 
 ## Controles
 
-- **Corrida Sushinachos**: setas ou WASD; espaço pula. No celular, deslize nas quatro direções ou use os botões na tela. Vans exigem desvio, barreiras permitem salto e toldos permitem deslize. Cada moeda rende 5 SN Coin; cada 10 metros rende 1 adicional. Abre em 3D nos aparelhos com WebGL2; a qualidade (Auto, Alta, Média, Baixa ou 2D) é escolhida na tela de instruções.
+- **Corrida Sushinachos**: setas ou WASD; espaço pula. No celular, deslize nas quatro direções ou use os botões na tela. Vans exigem desvio, barreiras permitem salto e toldos permitem deslize. Cada moeda rende 5 SN Coin; cada 10 metros rende 1 adicional. É em 3D e precisa de WebGL2; sem ele, a tela avisa e os outros jogos seguem funcionando. A qualidade (Auto, Alta, Média ou Baixa) é escolhida na tela de instruções.
 - **Pega Sushinachos**: arraste ou use esquerda/direita. Capture sushis, nachos crocantes e ingredientes; evite itens queimados e pratos vazios. Três vidas.
 - **Ninja Sushinachos**: arraste com o mouse pressionado ou com o dedo para fatiar sushis e nachos voadores. Combos até 4×. Prato ou copo encerra a partida; comida boa perdida custa uma vida.
 - Escape pausa/retoma. Trocar de aba pausa automaticamente.
@@ -29,7 +29,7 @@ Get-ChildItem js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXIT
 
 Os testes cobrem coleta persistente, colisão atravessada entre quadros, salto/deslize, faixas livres, gestos, encerramento único, cancelamento de partidas destruídas, saldo não negativo e cortes.
 
-A corrida usa projeção em perspectiva 2.5D e ordenação por profundidade. Os demais jogos usam arte Canvas com sombras e volumes. Não requer WebGL.
+A corrida é em 3D (Three.js guardado em `js/3d/vendor`, requer WebGL2). Os demais jogos usam arte Canvas com sombras e volumes e não requerem WebGL.
 
 O saldo de SN Coin e os recordes permanecem no localStorage. Brindes são reais: campanhas (desafio do Chef, horário turbinado, meta coletiva) emitem cupons no servidor, validados pelo caixa no backoffice.
 

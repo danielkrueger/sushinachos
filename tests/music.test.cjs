@@ -120,6 +120,6 @@ test('the run drives the music by its state',()=>{
  assert.deepEqual(step({turboTime:0}),['normal']);
  assert.deepEqual(step({state:'arriving'}),['normal','chega 3']);
  assert.deepEqual(step({state:'delivery'}),[]);
- assert.deepEqual(step({state:'playing',stage:1}),['start 1']);scope.stage3d=null;assert.deepEqual(step({stage:2}),['start corrida']);
+ assert.deepEqual(step({state:'playing',stage:1}),['start 1']);
  assert.deepEqual(step({state:'gameover'}),['crash']);
 });

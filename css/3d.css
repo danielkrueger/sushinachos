@@ -1,4 +1,4 @@
-/* Corrida 3D dentro da tela de jogo. Sem .is-3d, o cenário montado fica escondido e a corrida 2D usa o canvas de sempre. */
+/* Corrida 3D dentro da tela de jogo. Sem .is-3d, o cenário montado fica escondido e os outros jogos usam o canvas de sempre. */
 .r3-canvas, .r3-hud { display: none; }
 #game-screen.is-3d { max-width: none; left: 0; transform: none; box-shadow: none; }
 /* Enquanto o cenário é montado, uma captura da própria abertura ocupa o lugar dele, no mesmo enquadramento (mascote a 28% em tela larga). */

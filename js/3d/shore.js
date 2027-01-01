@@ -1,4 +1,4 @@
-// Orla da Praia do Gravatá: mar à esquerda, comércio à direita. Medidas iguais às da corrida 2D
+// Orla da Praia do Gravatá: mar à esquerda, comércio à direita. Medidas iguais às das regras
 // (faixas a cada 2,1 m, pista de 6,8 m). A pista avança para -Z.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
