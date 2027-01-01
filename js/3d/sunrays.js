@@ -40,7 +40,7 @@ export class SunRaysPass extends Pass {
         p.project(this.camera); u.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
         // Some aos poucos quando o sol sai do quadro.
         const out = Math.max(Math.abs(p.x), Math.abs(p.y));
-        u.power.value = ahead ? 1.05 * (1 - THREE.MathUtils.smoothstep(out, 0.95, 1.25)) : 0;
+        u.power.value = ahead ? 0.5 * (1 - THREE.MathUtils.smoothstep(out, 0.95, 1.25)) : 0;
         u.image.value = readBuffer.texture;
         const draw = (target, pass, rays, reach) => { u.rays.value = rays; u.reach.value = reach; renderer.setRenderTarget(target); pass.render(renderer); };
         if (u.power.value > 0) {
@@ -60,7 +60,7 @@ export function createGlare(scene) {
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
         fragmentShader: `varying vec2 vUv; void main() {
             float d = length(vUv), a = atan(vUv.y, vUv.x), beams = .55 + .25 * sin(a * 9. + 1.) + .2 * sin(a * 23.);
-            gl_FragColor = vec4(vec3(1., .62, .3) * pow(max(0., 1. - d), 3.) * beams * .6, 1.);
+            gl_FragColor = vec4(vec3(1., .62, .3) * pow(max(0., 1. - d), 3.) * beams * .3, 1.);
         }`
     }));
     m.frustumCulled = false; scene.add(m);

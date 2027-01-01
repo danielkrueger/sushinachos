@@ -10,7 +10,7 @@ export function createEffects(scene) {
     const scale = { value: 600 };
     const points = new THREE.Points(geometry, new THREE.ShaderMaterial({
         uniforms: { scale }, transparent: true, depthWrite: false,
-        vertexShader: 'attribute vec4 tint; attribute float size; uniform float scale; varying vec4 vTint; void main() { vTint = tint; vec4 p = modelViewMatrix * vec4(position, 1.); vTint.a *= smoothstep(2., 5.5, -p.z); gl_Position = projectionMatrix * p; gl_PointSize = size * scale / max(.5, -p.z); }',
+        vertexShader: 'attribute vec4 tint; attribute float size; uniform float scale; varying vec4 vTint; void main() { vTint = tint; vec4 p = modelViewMatrix * vec4(position, 1.); vTint.a *= smoothstep(3.6, 6., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = size * scale / max(.5, -p.z); }',
         fragmentShader: 'varying vec4 vTint; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vTint.rgb, vTint.a * smoothstep(1., .25, d));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
     }));
     points.frustumCulled = false; points.renderOrder = 5; scene.add(points);
@@ -41,7 +41,7 @@ export function createEffects(scene) {
 
     return {
         scale,
-        dust(x, z, amount, speed) { for (let i = 0; i < amount; i++) emit(x + spread(0.28), 0.08, z + spread(0.2), spread(0.9), 0.5 + Math.random() * 0.9, speed * 0.35, '#d9a877', 0.2, 0.5 + Math.random() * 0.2, { alpha: 0.38, grow: 1.6 }); },
+        dust(x, z, amount, speed) { for (let i = 0; i < amount; i++) emit(x + spread(0.28), 0.08, z + spread(0.2), spread(0.9), 0.5 + Math.random() * 0.9, speed * 0.35, '#d9a877', 0.15, 0.32 + Math.random() * 0.12, { alpha: 0.26, grow: 1.6 }); },
         coin(x, y) { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; emit(x, y, -0.2, Math.cos(a) * 2.6, Math.sin(a) * 2.6 + 1, 1, i % 3 ? '#ffc23a' : '#fff4c8', 0.11, 0.42, { gravity: 5, glow: 1.8 }); } },
         crash(x, y) {
             for (let i = 0; i < 26; i++) emit(x, y, -0.3, spread(5), 1 + Math.random() * 5, Math.random() * 4, ['#f2b13c', '#e0902a', '#ffe0a0'][i % 3], 0.07 + Math.random() * 0.09, 0.7 + Math.random() * 0.4, { gravity: 13 });

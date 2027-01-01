@@ -98,11 +98,15 @@ export async function start() {
             effects.coin((this.lane - 1) * LANE, 1.05 + this.jump);
         }
     }
-    let rules = new Run(1, 1, () => {}), mode = 'menu', time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0;
+    let rules = new Run(1, 1, () => {}), mode = 'menu', time = 0, stride = 0, orbit = 0, step = 0, impact = false, zoom = 0, lean = 0, look = 0, sunSide = 0;
 
     function resize() {
         const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
-        camera.aspect = w / h; renderer.setSize(w, h, false); composer?.setPixelRatio(renderer.getPixelRatio()); composer?.setSize(w, h);
+        camera.aspect = w / h;
+        // Sol sempre sobre o mar: bem à esquerda em tela larga, perto da borda em tela estreita. 21 graus é a posição original do céu.
+        const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(w / h < 0.8 ? 34 : 26)) * w / h);
+        sunSide = THREE.MathUtils.degToRad(21) - Math.min(THREE.MathUtils.degToRad(32), half * 0.97) - (w / h < 0.8 ? 0.05 : 0);
+        renderer.setSize(w, h, false); composer?.setPixelRatio(renderer.getPixelRatio()); composer?.setSize(w, h);
         effects.scale.value = h * renderer.getPixelRatio() * 0.9; rules.resize(w, h);
     }
 
@@ -156,7 +160,7 @@ export async function start() {
         const d = rules.distance, first = Math.floor((d - 8) / CHUNK) - (facing ? 1 : 0), n = chunks.length, shown = Math.min(n, QUALITY[level].chunks);
         chunks.forEach(c => { c.visible = false; });
         for (let w = first; w < first + shown; w++) { const c = chunks[((w % n) + n) % n]; c.visible = true; c.position.z = d - w * CHUNK; }
-        const road = roadAt(d); shared.uTravel.value = d; shared.uCurve.value = road.curve; turnSky(road.turn, scene, sun, hills);
+        const road = roadAt(d); shared.uTravel.value = d; shared.uCurve.value = road.curve; turnSky(road.turn + sunSide, scene, sun, hills);
         finish.position.z = d - rules.stopAt() + 9; finish.visible = finish.position.z > -shared.uFar.value;
         // Prende a sombra à grade do mapa para a borda não tremer com a pista andando.
         const texel = 52 / sun.shadow.mapSize.x; right.crossVectors(up, SUN_LIGHT).normalize(); over.crossVectors(SUN_LIGHT, right);
@@ -208,7 +212,8 @@ export async function start() {
         const height = lerp(1.25, portrait ? 3.4 : 2.9, k) - zoom * 0.25 * k, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
-        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260, lerp(portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), lerp(0, -7, k));
+        // Em pé, a câmera abre um pouco para o lado do mar.
+        camera.lookAt(look * lerp(1, 0.86, k) + curve * 260 - (portrait ? 0.6 * k : 0), lerp(portrait ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), lerp(0, -7, k));
         camera.rotateZ(curve * (calm ? 0 : 22));
         camera.fov = lerp(portrait ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
         glare.update(camera);

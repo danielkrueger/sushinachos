@@ -2,12 +2,12 @@
 import * as THREE from 'three';
 
 // Sol baixo sobre o mar, à frente e à esquerda. A luz usa um ângulo um pouco mais alto para as sombras não sumirem no horizonte.
-export const SUN = new THREE.Vector3(-0.42, 0.17, -0.9).normalize();
-export const SUN_LIGHT = new THREE.Vector3(-0.64, 0.5, -0.58).normalize();
+export const SUN = new THREE.Vector3(-0.358, 0.084, -0.934).normalize();
+export const SUN_LIGHT = new THREE.Vector3(-0.5, 0.5, -0.7).normalize();
 
 export const shared = {
     uSun: { value: SUN },
-    uFogSun: { value: new THREE.Color(1.15, 0.52, 0.2) },
+    uFogSun: { value: new THREE.Color(0.95, 0.38, 0.16) },
     uFogCool: { value: new THREE.Color(0.55, 0.34, 0.36) },
     uFogDensity: { value: 0.0040 },
     uCurve: { value: 0 },   // desvio lateral ao longe
@@ -38,7 +38,7 @@ vec3 skyDirection(vec3 d) { return vec3(d.x * uTurn.x + d.z * uTurn.y, d.y, d.z 
 vec3 applyHaze(vec3 color, vec3 ray) {
     float d = length(ray);
     float amount = 1. - exp(-pow(d * uFogDensity, 1.5));
-    float toSun = pow(max(dot(normalize(vec3(ray.x, 0., ray.z)), normalize(vec3(uSun.x, 0., uSun.z))), 0.), 5.);
+    float toSun = pow(max(dot(normalize(vec3(ray.x, 0., ray.z)), normalize(vec3(uSun.x, 0., uSun.z))), 0.), 8.);
     return mix(color, mix(uFogCool, uFogSun, toSun), amount);
 }`;
 
@@ -80,12 +80,12 @@ void main() {
     float h = max(dir.y, 0.);
     float sunny = max(dot(dir, uSun), 0.);
     float side = max(dot(normalize(dir.xz + 1e-5), normalize(uSun.xz)), 0.);
-    vec3 horizon = mix(vec3(.55, .34, .36), vec3(1.15, .52, .2), pow(side, 5.));
+    vec3 horizon = mix(vec3(.55, .34, .36), vec3(.95, .38, .16), pow(side, 8.));
     vec3 middle = mix(vec3(.27, .29, .50), vec3(.66, .36, .33), side);
     vec3 top = vec3(.05, .14, .42);
     vec3 color = mix(horizon, middle, smoothstep(0., .2, h));
     color = mix(color, top, smoothstep(.12, .8, h));
-    color += vec3(.85, .36, .1) * pow(sunny, 26.) + vec3(1.8, 1., .4) * pow(sunny, 420.);
+    color += vec3(.42, .17, .05) * pow(sunny, 40.) + vec3(.9, .42, .13) * pow(sunny, 420.);
     // Nuvens altas e esticadas, acesas por baixo e pelo lado do sol.
     vec2 p = dir.xz / (h + .16) * vec2(1.1, 1.5) + 4.;
     float body = fbm(p * 1.1);
@@ -125,7 +125,7 @@ export function createSky(renderer, scene) {
                 vec3 d = normalize(vDir);
                 vec3 s = skyDirection(d);
                 vec3 c = textureLod(uSky, vec2(atan(s.z, s.x) * .15915494 + .5, asin(clamp(s.y, -1., 1.)) * .31830989 + .5), 0.).rgb;
-                c += vec3(14., 9., 4.5) * smoothstep(.99925, .99965, dot(d, uSun));
+                c += vec3(6., 3.3, 1.2) * smoothstep(.99935, .9996, dot(d, uSun));
                 gl_FragColor = vec4(c, 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -160,8 +160,9 @@ export function turnSky(angle, scene, light, hills) {
 }
 
 // Curvas da pista: devolve o giro do céu e a curvatura para uma distância percorrida.
-const CURVE_LENGTH = 430, CURVE_SIZE = 0.31, CURVE_START = 0.36;
+// O céu gira só uma parte da curva, para o sol passear sobre o mar sem nunca ficar de frente para a pista.
+const CURVE_LENGTH = 430, CURVE_SIZE = 0.31, CURVE_START = 0.36, SKY_SHARE = 0.25;
 export function roadAt(distance) {
     const k = Math.PI * 2 / CURVE_LENGTH, x = distance * k - CURVE_START;
-    return { turn: CURVE_SIZE * (Math.sin(x) + Math.sin(CURVE_START)), curve: -0.5 * CURVE_SIZE * k * Math.cos(x) };
+    return { turn: SKY_SHARE * CURVE_SIZE * (Math.sin(x) + Math.sin(CURVE_START)), curve: -0.5 * CURVE_SIZE * k * Math.cos(x) };
 }

@@ -304,7 +304,8 @@ export function createChunk(materials, number, fine) {
         for (let k = 0; k < 3; k++) b.round('matte', '#c98552', 0.05, 0.12, 1.8, 0.02, -7.3, 0.8 + k * 0.16, z);
         for (const s of [-0.7, 0.7]) b.box('matte', '#2c4a4f', 0.5, 0.46, 0.07, -6.95, 0.38, z + s);
     }
-    for (let i = 0; i < 4; i++) parasol(b, -10.5 - rand() * 1.9, -5 - i * 12 - rand() * 3, i + variant);
+    // Poucos guarda-sóis, para não tapar o reflexo do sol na água.
+    for (let i = 0; i < 2; i++) parasol(b, -10.5 - rand() * 1.9, -8 - i * 24 - rand() * 5, i + variant);
     // ---- Lado do comércio ----
     for (let i = 0; i < 5; i++) building(b, rand, -(i + 0.5) * 9.6, 8.7 + rand() * 0.5, variant * 5 + i);
     for (const z of [-9.6, -28.8, -48]) {
@@ -337,14 +338,18 @@ export function createSea(scene) {
                 float shore = smoothstep(-75., -14., vWorld.x);
                 vec3 deep = mix(vec3(.012, .11, .17), vec3(.05, .36, .36), shore * .9);
                 deep += vec3(.06, .14, .11) * max(slope.x + .2, 0.);
-                vec3 color = mix(deep, sky, clamp(fresnel, 0., .92));
-                // Brilho do sol quebrado em pontos pela inclinação das ondas.
-                float spark = pow(max(dot(r, uSun), 0.), 190.);
-                color += vec3(9., 5., 2.) * spark;
+                vec3 color = mix(deep, sky * vec3(.46, .45, .56), clamp(fresnel, 0., .92));
+                // Caminho de luz em linha com o sol, alargando perto da praia e quebrado em lampejos pelas ondas.
+                vec2 look = normalize(ray.xz), low = normalize(uSun.xz);
+                float off = low.x * look.y - low.y * look.x + slope.x * .05, near = 1. / (1. + d * .03);
+                float path = exp(-pow(off / (.055 + .07 * near), 2.)) * step(0., dot(look, low));
+                float ripple = texture2D(uWaves, p * vec2(.1, .34) + uTime * vec2(.02, .05)).y * .6 + texture2D(uWaves, p * vec2(.31, .9) - uTime * vec2(.04, .03)).y * .4;
+                float glint = path * smoothstep(.5, .66, ripple + path * .06);
+                color = mix(color, vec3(1.1, .34, .06), path * .6) + vec3(4.8, 2., .5) * glint * mix(.55, 1., near);
                 // Não há mar debaixo da rua: nas descidas a pista fica abaixo da água e seria coberta por ela.
                 float ahead = max(0., -vWorld.z), side = vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012), land = smoothstep(-14., 10., side);
                 if (side > -12. && ahead < uFar) discard;
-                gl_FragColor = vec4(mix(applyHaze(color, ray), applyHaze(color, ray * 6.), land), 1.);
+                gl_FragColor = vec4(mix(applyHaze(color, ray * .45), applyHaze(color, ray * 6.), land), 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
             }`
@@ -396,7 +401,8 @@ export function createHills(scene) {
         g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.computeVertexNormals();
         const m = new THREE.Mesh(g, material); m.position.set(x, -1.5, z); group.add(m);
     };
-    ridge(95, -235, 260, 90, 52, 0.13); ridge(20, -330, 340, 90, 50, 0.61); ridge(-275, -400, 230, 70, 30, 0.37);
+    ridge(95, -235, 260, 90, 52, 0.13); // O vão entre estes dois morros é onde o sol se põe na água.
+    ridge(62, -330, 340, 90, 50, 0.61); ridge(-430, -400, 230, 70, 30, 0.37);
     return group;
 }
 
