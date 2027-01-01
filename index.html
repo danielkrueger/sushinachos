@@ -4,7 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🌵 Sushinachos Games ⚔️</title>
-    <link rel="stylesheet" href="css/style.css?v=20260915-sushinachos">
+    <link rel="stylesheet" href="css/style.css?v=20270101-orla">
+    <link rel="stylesheet" href="css/home.css?v=20270101-orla">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
@@ -18,13 +19,23 @@
 <body>
     <!-- ========== TELA DO MENU PRINCIPAL ========== -->
     <div id="menu-screen" class="screen active">
+        <!-- Cenário que se move com a rolagem (js/home.js) -->
+        <div class="scene" aria-hidden="true">
+            <div class="sun"></div>
+            <div class="layer layer-houses"></div>
+            <div class="layer layer-palms"></div>
+            <img class="restaurant" src="assets/home/restaurante.webp" alt="">
+        </div>
+        <div class="street" aria-hidden="true">
+            <div class="lane"></div>
+            <div class="runner"><div class="runner-in"><i></i><img src="assets/home/mascote.webp" alt=""></div></div>
+        </div>
         <div class="menu-container">
             <div class="logo-area">
                 <div class="chef-photo-frame">
                     <img src="assets/logo-sushinachos.png?v=20260915-logo" alt="Sushinachos - Comida Mexicana e Japonesa" class="chef-photo">
                 </div>
                 <h1>Sushinachos <span>PLAY</span></h1>
-                <p class="subtitle">SUSHI & NACHOS. DIVERSÃO EM DOBRO.</p>
             </div>
 
             <div class="points-display" id="menu-points-display">
@@ -32,17 +43,28 @@
                 <span id="total-points">0</span> SN Coin
             </div>
 
+            <div class="garland" aria-hidden="true"></div>
+
             <section class="hero">
-                <div class="hero-copy"><span class="eyebrow">O ARCADE NIPO-MEXICANO</span><h2>O melhor dos dois<br>mundos<span>.</span></h2><p>Do Japão ao México em alta velocidade.<br> Escolha seu desafio e venha nessa!</p><span class="hero-stamp">3 jogos · fusão de sabores</span></div>
-                <img class="hero-john" src="assets/sushinachos-mascot.png" alt="Mascote Sushinachos com sushi e nachos crocantes">
+                <div class="hero-copy">
+                    <h2>O melhor dos dois mundos</h2>
+                    <p>Do Japão ao México em alta velocidade. Escolha seu desafio e venha nessa!</p>
+                    <button type="button" class="play-btn">Escolher um jogo</button>
+                </div>
             </section>
 
-            <section id="campaigns-strip" class="campaigns-strip hidden" aria-label="Promoções do Sushinachos">
-                <div class="section-label"><h2>Promoções da Casa</h2><span>TOQUE PARA VER AS REGRAS</span></div>
-                <div class="campaigns-track" id="campaigns-track" role="list"></div>
+            <!-- Os cartões de espera guardam o lugar até js/main.js trocar pelas promoções -->
+            <section id="campaigns-strip" class="campaigns-strip" aria-label="Promoções do Sushinachos" aria-busy="true">
+                <div class="section-label"><h2>Promoções da Casa</h2><span>Toque para ver as regras</span></div>
+                <div class="campaigns-track" id="campaigns-track" role="list">
+                    <div class="campaign-card campaign-wait" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="campaign-card campaign-wait" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="campaign-card campaign-wait" aria-hidden="true"><i></i><i></i><i></i></div>
+                    <div class="campaign-card campaign-wait" aria-hidden="true"><i></i><i></i><i></i></div>
+                </div>
             </section>
 
-            <div class="section-label"><h2>Qual é a boa de hoje?</h2><span>ESCOLHA E DÊ O PLAY</span></div>
+            <div class="section-label" id="games-title"><h2>Qual é a boa de hoje?</h2><span>Escolha e dê o play</span></div>
             <div class="games-grid">
                 <button class="game-btn" data-game="catcher">
                     <canvas class="game-cover" data-cover="catcher" width="640" height="360" aria-hidden="true"></canvas>
@@ -72,15 +94,13 @@
                 </button>
             </div>
 
-            <button class="rewards-btn" id="rewards-btn">
-                🎁 Meus brindes
-            </button>
+            <div class="garland" aria-hidden="true"></div>
+            <div class="menu-actions">
+                <button class="rewards-btn" id="rewards-btn">🎁 Meus brindes</button>
+                <button class="rewards-btn" id="ranking-btn">🏆 Ranking</button>
+            </div>
 
-            <button class="rewards-btn" id="ranking-btn">
-                🏆 Ranking
-            </button>
-
-            <p class="footer-text">Comida Mexicana e Japonesa com muita diversão. • Sushinachos</p>
+            <p class="footer-text">Comida mexicana e japonesa com muita diversão.</p>
         </div>
     </div>
 
@@ -243,11 +263,12 @@
     <script src="js/art.js?v=20260915-sushinachos"></script>
     <script src="js/audio.js?v=20270101-esquina3"></script>
     <script src="js/ranking.js?v=20260915-sushinachos"></script>
-    <script src="js/campaigns.js?v=20260915-sushinachos"></script>
-    <script src="js/main.js?v=20270101-esquina3"></script>
+    <script src="js/campaigns.js?v=20270101-orla"></script>
+    <script src="js/main.js?v=20270101-orla"></script>
     <script src="js/pizza-catcher.js?v=20260915-sushinachos"></script>
     <script src="js/pizza-runner.js?v=20270101-esquina3"></script>
     <script src="js/pizza-ninja.js?v=20260915-sushinachos"></script>
+    <script src="js/home.js?v=20270101-orla"></script>
     <script src="js/covers.js?v=20270101-3d"></script>
 </body>
 </html>

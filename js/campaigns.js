@@ -11,6 +11,7 @@
 window.ChefJohnCampaigns = (() => {
     const TOKEN_KEY = 'sushinachosPlayerToken';
     const PLAYER_KEY = 'sushinachosPlayer';
+    const LIST_KEY = 'sushinachosCampaigns';
 
     // ---- Local player identity (token never leaves localStorage except as the X-Player-Token header) ----
     function getToken() {
@@ -41,10 +42,20 @@ window.ChefJohnCampaigns = (() => {
             const res = await fetch('api/campaigns');
             if (!res.ok) return null;
             const data = await res.json();
-            return Array.isArray(data.campaigns) ? data : null;
+            if (!Array.isArray(data.campaigns)) return null;
+            try { localStorage.setItem(LIST_KEY, JSON.stringify({ campaigns: data.campaigns })); } catch (e) { /* localStorage indisponível */ }
+            return data;
         } catch (e) {
             return null;
         }
+    }
+
+    // Última lista recebida, para a página mostrar algo antes da resposta do servidor; null na primeira visita.
+    function cachedList() {
+        try {
+            const data = JSON.parse(localStorage.getItem(LIST_KEY));
+            return data && Array.isArray(data.campaigns) ? { campaigns: data.campaigns.filter(c => new Date(c.endsAt) > new Date()) } : null;
+        } catch (e) { return null; }
     }
 
     async function register(name, phone, consent) {
@@ -184,7 +195,7 @@ window.ChefJohnCampaigns = (() => {
     }
 
     return {
-        list, register, me, submitPlay, forget,
+        list, cachedList, register, me, submitPlay, forget,
         getToken, getPlayer,
         formatCountdown, formatRules, maskPhoneInput, phoneDigits
     };

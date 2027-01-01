@@ -153,6 +153,8 @@ const ChefJohnGames = (() => {
         document.addEventListener('visibilitychange', () => { if (document.hidden && currentGame && !isPaused && !finished && !tutorial) pauseGame(); });
         window.addEventListener('pagehide', () => trackQuit('close'));
 
+        const cached = window.ChefJohnCampaigns && window.ChefJohnCampaigns.cachedList();
+        if (cached) renderCampaignsStrip(cached);
         refreshCampaigns();
         // Atalho direto para a corrida: /?3d=1
         if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
@@ -890,6 +892,8 @@ const ChefJohnGames = (() => {
         if (campaignCountdownTimer) { clearInterval(campaignCountdownTimer); campaignCountdownTimer = null; }
         campaignsData = data && Array.isArray(data.campaigns) && data.campaigns.length > 0 ? data : null;
         campaignsById = {};
+        const scrolled = trackEl.scrollLeft;
+        strip.removeAttribute('aria-busy');
         trackEl.textContent = '';
         if (!campaignsData) {
             strip.classList.add('hidden');
@@ -901,6 +905,7 @@ const ChefJohnGames = (() => {
             trackEl.appendChild(buildCampaignCard(c));
         });
         strip.classList.remove('hidden');
+        trackEl.scrollLeft = scrolled; // a resposta do servidor não desfaz a rolagem de quem já estava olhando
         updateCampaignCountdowns();
         campaignCountdownTimer = setInterval(updateCampaignCountdowns, 1000);
     }
@@ -934,7 +939,7 @@ const ChefJohnGames = (() => {
         if (isChef) {
             const photo = document.createElement('img');
             photo.className = 'campaign-chef-photo';
-            photo.src = 'assets/sushinachos-chef.png';
+            photo.src = 'assets/home/mascote.webp';
             photo.alt = 'Chef Sushinachos';
             card.appendChild(photo);
         }

@@ -23,6 +23,7 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 ## Arquitetura
 
 - `js/main.js` — telas, tutorial, loop `requestAnimationFrame`, pausa (Escape e troca de aba), saldo de SN Coin e recordes em `localStorage` (`sushinachosTotalPoints`, `sushinachosBestScores`; com fallback para legados). Guarda o nome do jogador (`sushinachosPlayerName`) e controla a faixa de campanhas, o cadastro, o envio da partida no game over, "Meus brindes", e tela de ranking.
+- `js/home.js` e `css/home.css` — página inicial: a rolagem move as camadas e faz o mascote correr até o restaurante (só enfeite, não mexe no saldo). As imagens de `assets/home/` são capturas do cenário de `js/3d`: se o mascote ou a orla mudarem lá, precisam ser refeitas.
 - `js/campaigns.js` — cliente de `/api/campaigns`, `/api/players`, `/api/players/me` e `/api/plays`.
 - `js/ranking.js` — cliente HTTP fino para `/api/session` e `/api/ranking`.
 - `js/pizza-{catcher,ninja}.js` — classes globais dos jogos em Canvas; `js/pizza-runner.js` tem só as regras da corrida (`RunnerRules`).
