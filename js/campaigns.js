@@ -58,16 +58,25 @@ window.ChefJohnCampaigns = (() => {
         } catch (e) { return null; }
     }
 
-    async function register(name, phone, consent) {
+    function register(name, phone, consent) {
+        return openAccess('api/players', { name, phone, consent: Boolean(consent) });
+    }
+
+    // Volta ao cadastro que já existe, com o código dado no caixa.
+    function recover(phone, code) {
+        return openAccess('api/players/recover', { phone, code });
+    }
+
+    async function openAccess(route, body) {
         try {
-            const res = await fetch('api/players', {
+            const res = await fetch(route, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, phone, consent: Boolean(consent) })
+                body: JSON.stringify(body)
             });
             let data = {};
             try { data = await res.json(); } catch (e) { /* resposta sem corpo */ }
-            if (!res.ok) return { ok: false, error: data.error || 'Não foi possível cadastrar agora.' };
+            if (!res.ok) return { ok: false, registered: data.code === 'registered', error: data.error || 'Não foi possível cadastrar agora.' };
             setToken(data.token);
             setPlayer(data.player);
             return { ok: true, token: data.token, player: data.player };
@@ -197,7 +206,7 @@ window.ChefJohnCampaigns = (() => {
     }
 
     return {
-        list, cachedList, register, me, submitPlay, forget,
+        list, cachedList, register, recover, me, submitPlay, forget,
         getToken, getPlayer,
         formatCountdown, formatRules, maskPhoneInput, phoneDigits
     };

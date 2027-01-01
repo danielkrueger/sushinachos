@@ -146,7 +146,7 @@ Código do cupom: `CJ-` + 4 + `-` + 4 caracteres de `ABCDEFGHJKMNPQRSTUVWXYZ2345
 - `normalizePhone(input)`: remove não dígitos; aceita 11 dígitos (DDD + celular começando com 9) ou 13 começando com `55`; devolve `'55'+DDD+numero` ou `null`. DDD válido: 11–99, sem zero.
 - `maskPhone('5547991234567')` → `'(47) 9****-4567'`.
 - Token do jogador: HMAC como `signSession`, payload `{ pid, iat, v:1 }`, validade de 400 dias, segredo `CHEFJOHN_SESSION_SECRET`. É enviado no header `X-Player-Token`.
-- Cadastro com telefone já existente: atualiza o nome e devolve token do mesmo jogador. O telefone vale como identidade "de boa-fé", sem OTP. **Mitigação:** o caixa sempre vê nome e telefone mascarado do dono do cupom antes de dar baixa. Documente isso em `docs/campanhas/SEGURANCA.md`, com a sugestão futura de OTP por WhatsApp.
+- Cadastro com telefone já existente: `409`, sem dar acesso; o dono recupera com um código do caixa (ver `SEGURANCA.md`).
 - Jogador excluído (`deleted_at`) → token inválido.
 
 ### 3.5 Admin (`lib/admin-auth.js`)

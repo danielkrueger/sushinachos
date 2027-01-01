@@ -173,7 +173,8 @@ test('player token round-trips and rejects tampering/expiry', () => {
   const secret = 'test-secret';
   const token = playersLib.signPlayerToken(42, secret);
   const verified = playersLib.verifyPlayerToken(token, secret);
-  assert.deepEqual(verified, { pid: 42 });
+  assert.deepEqual(verified, { pid: 42, access: 0 });
+  assert.deepEqual(playersLib.verifyPlayerToken(playersLib.signPlayerToken(42, secret, 3), secret), { pid: 42, access: 3 });
 
   assert.equal(playersLib.verifyPlayerToken(token, 'wrong-secret'), null);
   assert.equal(playersLib.verifyPlayerToken(token + 'x', secret), null);

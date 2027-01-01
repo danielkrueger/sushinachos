@@ -3,28 +3,23 @@
 Notas de segurança do backend implementado pelo Agente A (`server.js`, `lib/**`,
 `migrations/002_campaigns.*`). Complementa o que já valia para o ranking (ver `CLAUDE.md`).
 
-## Identidade do jogador por telefone (sem OTP) — risco aceito e mitigação
+## Identidade do jogador por telefone
 
-O cadastro (`POST /api/players`) identifica o jogador por nome + WhatsApp, "de boa-fé":
-não há verificação por SMS/WhatsApp (OTP) de que o número pertence a quem digitou. Isso
-significa que:
+O cadastro (`POST /api/players`) identifica o jogador por nome + WhatsApp, sem confirmar que o número
+é de quem digitou. Saber o número de alguém, porém, não abre o cadastro dessa pessoa:
 
-- Qualquer pessoa pode se cadastrar com o WhatsApp de outra pessoa (de propósito ou por
-  erro de digitação) e acumular progresso/cupons em nome desse número.
-- Se o número já está cadastrado, um novo cadastro com o mesmo telefone **atualiza o nome**
-  e devolve um token para o **mesmo jogador** (mesmo histórico, mesmos cupons) — ou seja,
-  quem souber o WhatsApp de alguém pode "assumir" a conta dessa pessoa.
+- **Número já cadastrado** responde `409` com `code: 'registered'`, sem nome, sem token e sem alterar nada.
+- **Recuperação no caixa:** em "Validar cupom", o operador (`admin` ou `caixa`) confere o número no
+  WhatsApp do cliente e gera um código (`POST /api/admin/recovery`). O cliente digita o código no
+  cadastro do jogo (`POST /api/players/recover`).
+- **Código:** 6 dígitos, uso único, 10 minutos, 5 tentativas; gerar outro anula o anterior. O banco
+  guarda só o HMAC.
+- **Acessos antigos:** usar o código aumenta `players.access_version`, e os tokens anteriores daquele
+  cadastro deixam de valer. Isso também tira quem tenha entrado antes desta regra.
 
-**Mitigação implementada:** o cupom só vale alguma coisa quando é trocado por um brinde
-físico no caixa, e nesse momento o operador **sempre vê nome e telefone mascarado**
-(`(47) 9****-4567`) do dono do cupom antes de dar baixa (`GET /api/admin/coupons/:code`).
-Isso não impede o cadastro indevido, mas impede a fraude de valor: o brinde só sai se o
-cliente físico souber justificar o nome/telefone associado ao código que está mostrando na
-tela, e o caixa pode recusar se não bater.
-
-**Sugestão futura (não implementada):** confirmar o telefone por um código enviado via
-WhatsApp (OTP) no cadastro ou na primeira vez que aquele telefone tenta ganhar um cupom.
-Isso fecha a lacuna acima ao custo de depender de um provedor de WhatsApp Business API.
+O que continua possível: cadastrar primeiro o número de outra pessoa (o dono recupera no caixa); saber
+se um número tem cadastro, pela resposta `409`; e enganar o operador, que é quem confere o número. Na
+baixa do cupom, o caixa continua vendo nome e telefone mascarado do dono.
 
 ## Autenticação e sessão
 
@@ -33,10 +28,9 @@ Isso fecha a lacuna acima ao custo de depender de um provedor de WhatsApp Busine
   3h. Sem cadastro, a sessão fica livre para quem se cadastrar depois de jogar. Reservada antes do
   primeiro `await` (estado `open → pending → used`), então envios simultâneos gravam uma partida
   só; em erro ou recusa, volta para `open` para permitir nova tentativa com a mesma sessão.
-- **Token do jogador** (`X-Player-Token`): HMAC-SHA256 sobre `{pid, iat, v:1}`, validade de
-  400 dias, sem estado no servidor (não pode ser revogado antes de expirar) **exceto** que
-  toda rota que o usa também confere `deleted_at IS NULL` no banco — por isso a exclusão
-  LGPD invalida o token imediatamente mesmo sem lista de revogação.
+- **Token do jogador** (`X-Player-Token`): HMAC-SHA256 sobre `{pid, iat, v:1, access}`, validade de
+  400 dias. Toda rota que o usa confere no banco `deleted_at IS NULL` e `access_version`, então a
+  exclusão LGPD e a recuperação no caixa invalidam o token na hora.
 - **Cookie do admin** (`cj_admin`): HMAC-SHA256 sobre `{uid, role, exp}`, validade de 12h,
   `HttpOnly; SameSite=Strict; Path=/`, e `Secure` quando a conexão chega por HTTPS (direto
   ou via `X-Forwarded-Proto` do proxy). O papel (`admin`/`caixa`) é sempre revalidado contra
@@ -110,6 +104,7 @@ que jogue de verdade (calcule boas ações para a semente e espere o tempo real 
 | `POST /api/ranking` | 5/min por IP |
 | `GET /api/ranking`, `GET /api/campaigns` | 60/min por IP |
 | `POST /api/players` | 5/min por IP |
+| `POST /api/players/recover` | 10/min por IP, e 5 tentativas por código |
 | `POST /api/plays` | 6/min por IP |
 | `POST /api/admin/login` | 5/min por IP **e** 5/min por e-mail |
 

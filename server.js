@@ -20,6 +20,8 @@ const MAX_BODY = 4096;
 const MAX_PLAY_BODY = 256 * 1024; // the moves of a three hour run take about 50 KB
 const ADMIN_MAX_BODY = 32 * 1024;
 const CONSENT_VERSION = '2026-09-v1';
+const RECOVERY_TTL_MS = 10 * 60 * 1000;
+const RECOVERY_TRIES = 5;
 
 // Only these top-level directories (plus the root index.html/admin.html) are ever served.
 // lib/, migrations/, scripts/, tests/, node_modules/, .env and similar stay unreachable.
@@ -49,6 +51,7 @@ const SESSION_RATE = new Map();
 const READ_RATE = new Map();
 const PLAYERS_RATE = new Map();
 const PLAYS_RATE = new Map();
+const RECOVER_RATE = new Map();
 const LOGIN_RATE_IP = new Map();
 const LOGIN_RATE_EMAIL = new Map();
 const SESSIONS = new Map();
@@ -630,23 +633,50 @@ async function handleCreatePlayer(req, res) {
   if (!phone) return json(res, 400, { error: 'whatsapp inválido' });
   if (body.consent !== true) return json(res, 400, { error: 'é preciso aceitar o uso dos dados' });
 
-  const existing = await pool.query('SELECT id FROM players WHERE phone = $1 AND deleted_at IS NULL', [phone]);
-  let playerId;
-  if (existing.rows.length) {
-    playerId = existing.rows[0].id;
-    await pool.query(
-      'UPDATE players SET name = $1, consent_at = now(), consent_version = $2, updated_at = now() WHERE id = $3',
-      [name, CONSENT_VERSION, playerId]
-    );
-  } else {
-    const inserted = await pool.query(
-      'INSERT INTO players (name, phone, consent_at, consent_version) VALUES ($1, $2, now(), $3) RETURNING id',
-      [name, phone, CONSENT_VERSION]
-    );
-    playerId = inserted.rows[0].id;
+  const inserted = await pool.query(
+    `INSERT INTO players (name, phone, consent_at, consent_version) VALUES ($1, $2, now(), $3)
+     ON CONFLICT (phone) DO NOTHING RETURNING id`,
+    [name, phone, CONSENT_VERSION]
+  );
+  // Typing a number proves nothing: whoever is already registered gets back in with a code from the counter.
+  if (!inserted.rows.length) {
+    return json(res, 409, {
+      error: 'Este WhatsApp já tem cadastro. Para usá-lo neste aparelho, peça um código no caixa do Sushinachos.',
+      code: 'registered'
+    });
   }
-  const token = playersLib.signPlayerToken(playerId, SESSION_SECRET);
+  const token = playersLib.signPlayerToken(inserted.rows[0].id, SESSION_SECRET);
   return json(res, 201, { token, player: { name, phoneMasked: playersLib.maskPhone(phone) } });
+}
+
+async function handleRecoverPlayer(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'método não permitido' });
+  if (!requireJsonMutation(req, res)) return;
+  if (rateLimited(RECOVER_RATE, clientIp(req), 10)) return json(res, 429, { error: 'muitas tentativas' });
+
+  const body = await readBody(req, MAX_BODY);
+  const phone = playersLib.normalizePhone(body.phone);
+  const refuse = () => json(res, 400, { error: 'Código inválido ou vencido. Peça outro no caixa.' });
+  if (!phone || typeof body.code !== 'string' || !/^\d{6}$/.test(body.code)) return refuse();
+
+  // The try is counted before the code is compared, so simultaneous guesses cannot go past the limit.
+  const tried = await pool.query(
+    `UPDATE players SET recovery_tries = recovery_tries + 1
+     WHERE phone = $1 AND deleted_at IS NULL AND recovery_hash IS NOT NULL
+       AND recovery_expires_at > $2 AND recovery_tries < $3 RETURNING id`,
+    [phone, new Date(Date.now()), RECOVERY_TRIES]
+  );
+  if (!tried.rows.length) return refuse();
+  const id = tried.rows[0].id;
+  const recovered = await pool.query(
+    `UPDATE players SET recovery_hash = NULL, recovery_expires_at = NULL, access_version = access_version + 1, updated_at = now()
+     WHERE id = $1 AND recovery_hash = $2 RETURNING name, access_version`,
+    [id, playersLib.hashRecoveryCode(id, body.code, SESSION_SECRET)]
+  );
+  if (!recovered.rows.length) return refuse();
+  const player = recovered.rows[0];
+  const token = playersLib.signPlayerToken(id, SESSION_SECRET, player.access_version);
+  return json(res, 201, { token, player: { name: player.name, phoneMasked: playersLib.maskPhone(phone) } });
 }
 
 // Player id signed in the token, without checking that the registration still exists.
@@ -656,9 +686,12 @@ function tokenPlayerId(req) {
 }
 
 async function loadActivePlayer(req) {
-  const pid = tokenPlayerId(req);
-  if (!pid) return null;
-  const result = await pool.query('SELECT id, name, phone FROM players WHERE id = $1 AND deleted_at IS NULL', [pid]);
+  const verified = playersLib.verifyPlayerToken(req.headers['x-player-token'], SESSION_SECRET);
+  if (!verified) return null;
+  const result = await pool.query(
+    'SELECT id, name, phone FROM players WHERE id = $1 AND access_version = $2 AND deleted_at IS NULL',
+    [verified.pid, verified.access]
+  );
   return result.rows[0] || null;
 }
 
@@ -1158,6 +1191,27 @@ async function handleAdminPlayerDelete(req, res, id) {
   return json(res, 200, { ok: true });
 }
 
+// Code for a customer whose phone lost the registration. The cashier checks that the number is theirs.
+async function handleAdminRecovery(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'método não permitido' });
+  const admin = await requireAdmin(req, res, ['admin', 'caixa']);
+  if (!admin) return;
+  if (!requireJsonMutation(req, res)) return;
+  const body = await readBody(req, MAX_BODY);
+  const phone = playersLib.normalizePhone(body.phone);
+  if (!phone) return json(res, 400, { error: 'WhatsApp inválido' });
+  const found = await pool.query('SELECT id, name FROM players WHERE phone = $1 AND deleted_at IS NULL', [phone]);
+  const player = found.rows[0];
+  if (!player) return json(res, 404, { error: 'Não há cadastro com este WhatsApp' });
+  const code = String(crypto.randomInt(1000000)).padStart(6, '0');
+  const expiresAt = new Date(Date.now() + RECOVERY_TTL_MS);
+  await pool.query(
+    'UPDATE players SET recovery_hash = $1, recovery_expires_at = $2, recovery_tries = 0 WHERE id = $3',
+    [playersLib.hashRecoveryCode(player.id, code, SESSION_SECRET), expiresAt, player.id]
+  );
+  return json(res, 201, { code, expiresAt: toIso(expiresAt), player: { name: player.name, phoneMasked: playersLib.maskPhone(phone) } });
+}
+
 // ---- Admin ranking ----
 
 async function handleAdminRanking(req, res, query) {
@@ -1249,6 +1303,7 @@ async function handleAdminApi(req, res, pathname, query) {
   if (sub === '/ranking/hide') return handleAdminRankingHide(req, res);
   if (sub === '/players') return handleAdminPlayersList(req, res, query);
   if (sub === '/players.csv') return handleAdminPlayersCsv(req, res);
+  if (sub === '/recovery') return handleAdminRecovery(req, res);
   if (sub === '/users') return handleAdminUsersCollection(req, res);
 
   let m;
@@ -1333,6 +1388,7 @@ async function handleApi(req, res, pathname, query) {
 
   if (pathname === '/api/campaigns') return handleCampaignsList(req, res);
   if (pathname === '/api/players') return handleCreatePlayer(req, res);
+  if (pathname === '/api/players/recover') return handleRecoverPlayer(req, res);
   if (pathname === '/api/players/me') return handlePlayersMe(req, res);
   if (pathname === '/api/plays') return handlePlays(req, res);
   if (pathname.startsWith('/api/admin/')) return handleAdminApi(req, res, pathname, query);
@@ -1397,7 +1453,7 @@ function createServer() {
 }
 
 async function migrate() {
-  const migrations = ['001_ranking.up.sql', '002_campaigns.up.sql', '003_played_until.up.sql'];
+  const migrations = ['001_ranking.up.sql', '002_campaigns.up.sql', '003_played_until.up.sql', '004_recovery.up.sql'];
   for (const migration of migrations) {
     const sql = fs.readFileSync(path.join(ROOT, 'migrations', migration), 'utf8');
     await pool.query(sql);
@@ -1439,7 +1495,7 @@ if (require.main === module) start().catch(e => { console.error(e.message); proc
 // Test-only: clears in-memory rate limit/session state between integration tests that
 // reuse the same process (and therefore the same 127.0.0.1 IP bucket).
 function resetRuntimeState() {
-  RATE.clear(); SESSION_RATE.clear(); READ_RATE.clear(); PLAYERS_RATE.clear(); PLAYS_RATE.clear();
+  RATE.clear(); SESSION_RATE.clear(); READ_RATE.clear(); PLAYERS_RATE.clear(); PLAYS_RATE.clear(); RECOVER_RATE.clear();
   LOGIN_RATE_IP.clear(); LOGIN_RATE_EMAIL.clear(); SESSIONS.clear();
 }
 
