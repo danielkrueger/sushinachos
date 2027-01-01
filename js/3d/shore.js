@@ -715,17 +715,17 @@ export function createCorner(materials, fine) {
     for (let u = 0.5; u < TURN + STREET + 4; u++) { const [x, z, a] = beside(u, 3.16); stripe(x, z, 0.1, 1.04, '#ffc247', Math.PI / 2 - a); }
     stripe(-3.16, (edge - 3.5 - 4.4) / 2, 0.1, edge - 3.5 + 4.4, '#ffc247');
     // Lojas dos dois lados; as de lá são as mesmas, giradas meia volta.
-    building(b, rand, 23, 9.1, 9); building(b, rand, 13.4, 9.1, 16);
-    [37.2, 27.6, 18].forEach((z, i) => building(far, rand, -z, 9.1, [12, 20, 3][i]));
-    for (const y of [2, 5.15]) for (const x of [-8.4, -11.4]) windowUnit(b, rand, x, y, 41.75, 1, 1.35, 1, '#26304f');
+    building(b, rand, 22.2, 9.1, 9); building(b, rand, 12.9, 9.1, 16);
+    [edge - 11.2, edge - 20.8, edge - 30.4].forEach((z, i) => building(far, rand, -z, 9.1, [12, 20, 3][i]));
+    for (const y of [2, 5.15]) for (const x of [-8.4, -11.4]) windowUnit(b, rand, x, y, edge - 6.62, 1, 1.35, 1, '#26304f');
     const pot = (x, z) => { b.round('matte', '#b5603a', 0.8, 0.6, 0.8, 0.06, x, 0.42, z); bush(b, rand, x, 0.95, z, 0.52, '#ff6a8a'); bush(b, rand, x - 0.15, 0.84, z + 0.22, 0.34, '#ffc247'); };
-    pot(4.35, 18.2); pot(4.35, 8); pot(-4.35, 32.4); pot(-4.35, 22.8); pot(-4.35, 13);
+    pot(4.35, 17.5); pot(4.35, 8); for (const k of [16, 25.6, 35.2]) pot(-4.35, edge - k);
     // Pracinha no canto de dentro da curva.
-    for (const [u, side] of [[7, 9.4], [15, 10.2], [23, 9.4]]) { const [x, z] = beside(u, side); almond(b, rand, x, z); }
-    for (let i = 0; i < 12; i++) { const [x, z] = beside(2 + i * 2.3, 7.5); bush(b, rand, x, 0.2, z, 0.5, i % 2 ? '#ff6a8a' : '#ffc247', 0.8); }
+    for (const [u, side] of [[6, 9.4], [14, 10.6], [22, 10.2]]) { const [x, z] = beside(u, side); almond(b, rand, x, z); }
+    for (let i = 0; i < 12; i++) { const [x, z] = beside(2 + i * 2.1, 7.5); bush(b, rand, x, 0.2, z, 0.5, i % 2 ? '#ff6a8a' : '#ffc247', 0.8); }
     // Fundo: verde ao lado do quintal e prédios por trás do restaurante.
-    for (let i = 0; i < 7; i++) bush(b, rand, -11.4 - rand() * 1.5, 0.2, 10 - i * 2.6, 0.9, i % 2 ? '#ff6a8a' : null, 0.8);
-    almond(b, rand, -13.5, 7); almond(b, rand, -13, -5);
+    for (let i = 0; i < 7; i++) bush(b, rand, -11.4 - rand() * 1.5, 0.2, 6 - i * 2.2, 0.9, i % 2 ? '#ff6a8a' : null, 0.8);
+    almond(b, rand, -13.5, 4); almond(b, rand, -13, -5);
     tower(b, 15, -34, 9, '#d9b48c'); tower(b, -17, -30, 7, '#8fb0d8'); tower(b, -1, -52, 11, '#9cc4bd');
     const turned = far.build(materials); turned.rotation.y = Math.PI;
     root.add(b.build(materials), turned);

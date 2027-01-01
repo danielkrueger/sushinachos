@@ -210,8 +210,8 @@ export async function createStage({ host, quality, onLost }) {
         // Em pé, a câmera abre um pouco para o lado do mar.
         // A mira passa sempre pelo mascote, para ele não sair do quadro no meio do giro.
         const ahead = 7 * k * k * k, open = k * k * k;
-        camera.lookAt(look * lerp(1, 0.86, k) + (curve * 260 + bend.pull * 1.8) * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? low ? 0.35 : 1.75 : low ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
-        camera.rotateZ((curve * 22 + bend.pull * 0.05) * (calm ? 0 : 1));
+        camera.lookAt(look * lerp(1, 0.86, k) + (curve * 260 + bend.pull * 1.4) * open - (portrait ? 0.6 * open : 0) - Math.sin(a) * ahead, lerp(home ? low ? 0.35 : 1.75 : low ? -0.25 : 1.15, portrait ? 1.7 : 1.5, k), -Math.cos(a) * ahead);
+        camera.rotateZ((curve * 22 + bend.pull * 0.025) * (calm ? 0 : 1));
         camera.fov = lerp(home ? low ? 64 : 44 : low ? 52 : 38, (portrait ? 68 : 52) + (calm ? 4 : 13) * zoom, k);
         // Com o cartão à direita, o mascote abre espaço para ele no tutorial e na entrega.
         const wide = camera.aspect; camera.setViewOffset(wide, 1, aside && wide > 1 ? wide * 0.22 * (1 - k) * side : 0, 0, wide, 1);

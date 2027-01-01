@@ -1,13 +1,14 @@
 // Traçado da volta ao restaurante: a avenida da orla, a curva de 90° e a transversal que termina no Sushinachos.
 // Só contas, sem desenho. x cresce para o lado do comércio e s é o avanço na avenida, ambos a partir do começo da curva.
-export const TURN = 30, STREET = 30; // metros de curva e de transversal até a parada; os obstáculos acabam antes disso
-const STEPS = 120, RAMP = 0.2;
+export const TURN = 42, STREET = 18; // metros de curva e de transversal até a parada; os obstáculos acabam antes disso
+const STEPS = 168, RAMP = 0.32;
 
 // Quanto a curva puxa em cada ponto: entra e sai aos poucos.
-const pull = t => Math.max(0, Math.min(1, t / RAMP, (1 - t) / RAMP));
+const pull = t => { const k = Math.max(0, Math.min(1, t / RAMP, (1 - t) / RAMP)); return k * k * (3 - 2 * k); };
+const pulls = Array.from({ length: STEPS }, (_, i) => pull((i + 0.5) / STEPS)), total = pulls.reduce((sum, p) => sum + p, 0); // a soma fecha 90° exatos
 const table = [{ x: 0, s: 0, angle: 0 }];
 for (let i = 1; i <= STEPS; i++) {
-    const last = table[i - 1], step = TURN / STEPS, angle = last.angle + pull((i - 0.5) / STEPS) * Math.PI / 2 / (1 - RAMP) / STEPS, middle = (last.angle + angle) / 2;
+    const last = table[i - 1], step = TURN / STEPS, angle = last.angle + pulls[i - 1] / total * Math.PI / 2, middle = (last.angle + angle) / 2;
     table.push({ x: last.x + Math.sin(middle) * step, s: last.s + Math.cos(middle) * step, angle });
 }
 export const END = table[STEPS];
