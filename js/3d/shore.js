@@ -30,6 +30,7 @@ export function createMaterials() {
         glow: std({ vertexColors: true, roughness: 0.6, emissive: '#ff8a30', emissiveIntensity: 0.75 }),
         shop: std({ map: shop, emissiveMap: shop, emissive: '#ffffff', emissiveIntensity: 0.85, roughness: 0.16 }),
         leaf: std({ map: leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.55, vertexColors: true }),
+        mural: std({ map: tex.murals(), roughness: 0.85 }),
         sign: std({ map: signs, emissiveMap: signs, emissive: '#ffffff', emissiveIntensity: 0.35, roughness: 0.85 }),
         coin: std({ map: tex.coinFace(), roughness: 0.25, metalness: 0.55, emissive: '#ff9d1e', emissiveIntensity: 0.28 })
     };
@@ -141,19 +142,79 @@ function palm(b, rand, x, z, height, lean) {
 }
 
 // Arbusto: esfera amassada com folhas claras por fora e escuras nas dobras, mais flores.
-function bush(b, rand, x, y, z, r, flower) {
-    const g = new THREE.IcosahedronGeometry(r, (r > 0.4 ? 4 : 2) + (b.fine ? 1 : 0)), p = g.attributes.position, seen = new Map(), shade = [];
+// Sem flower vira moita de restinga; squash achata.
+function bush(b, rand, x, y, z, r, flower, squash = 1) {
+    const g = new THREE.IcosahedronGeometry(r, (flower && r > 0.4 ? 4 : flower ? 2 : 1) + (b.fine ? 1 : 0)), p = g.attributes.position, seen = new Map(), shade = [];
     for (let i = 0; i < p.count; i++) {
         const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
         if (!seen.has(key)) seen.set(key, rand());
         const k = seen.get(key), s = 0.72 + k * 0.42; shade.push(k); p.setXYZ(i, p.getX(i) * s, p.getY(i) * s, p.getZ(i) * s);
     }
     // Mantém a normal da esfera: a luz passa macia e só a cor desenha as folhas.
-    const c = b.add('matte', g, '#ffffff', x, y, z).attributes.color, dark = new THREE.Color('#1d4a26'), light = new THREE.Color('#7fbf4e'), t = new THREE.Color();
+    const c = b.add('matte', g, '#ffffff', x, y, z, 0, 0, 0, 1, squash, 1).attributes.color, dark = new THREE.Color('#1d4a26'), light = new THREE.Color('#7fbf4e'), t = new THREE.Color();
     for (let i = 0; i < c.count; i++) { t.copy(dark).lerp(light, shade[i]); c.setXYZ(i, t.r, t.g, t.b); }
-    for (let i = 0, n = r > 0.4 ? 16 : 7; i < n; i++) {
+    for (let i = 0, n = !flower ? 0 : r > 0.4 ? 16 : 7; i < n; i++) {
         const a = rand() * Math.PI * 2, h = rand() * 1.1 - 0.25, s = Math.sqrt(Math.max(0, 1 - h * h)) * r;
         b.add('matte', new THREE.IcosahedronGeometry(r * 0.1 + 0.022, 0), flower, x + Math.cos(a) * s, y + h * r, z + Math.sin(a) * s);
+    }
+}
+
+// Amendoeira-da-praia: tronco torto e copa em camadas largas e achatadas.
+function almond(b, rand, x, z) {
+    const h = 3.5 + rand() * 0.5;
+    b.add('matte', new THREE.CylinderGeometry(0.1, 0.17, h, 8), '#6f5646', x + 0.12, h / 2, z, 0, 0, -0.07);
+    for (let i = 0; i < 5; i++) { const a = i * 1.26 + rand() * 0.4; b.add('matte', new THREE.CylinderGeometry(0.03, 0.07, 1.7, 6), '#6f5646', x + 0.25 + Math.cos(a) * 0.65, h + 0.1, z + Math.sin(a) * 0.65, Math.sin(a) * 1.05, 0, -Math.cos(a) * 1.05); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.05 + rand() * 0.4; bush(b, rand, x + 0.25 + Math.cos(a) * 1.25, h + 0.42 + (i % 2) * 0.24, z + Math.sin(a) * 1.25, 1, null, 0.3); }
+    bush(b, rand, x + 0.25, h + 0.92, z, 1.15, null, 0.34);
+}
+
+// Poste claro e alto com dois braços curvos, como uma gaivota.
+function gullPost(b, x, z) {
+    b.add('matte', new THREE.CylinderGeometry(0.06, 0.12, 7.4, 10), '#d9d6cd', x, 3.7, z); b.round('matte', '#e9e4d8', 0.42, 0.2, 0.42, 0.04, x, 0.2, z);
+    for (const s of [-1, 1]) {
+        const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 7.1, 0), new THREE.Vector3(s * 0.5, 7.15, 0), new THREE.Vector3(s * 1.35, 7.85, 0));
+        b.add('matte', new THREE.TubeGeometry(arm, 8, 0.05, 6), '#d9d6cd', x, 0, z);
+        b.add('glow', new THREE.SphereGeometry(0.15, 12, 8), '#ffe2a8', x + s * 1.02, 7.42, z, 0, 0, s * 0.6, 1.7, 0.5, 0.8);
+    }
+}
+
+// Poste de luz com a base pintada, e a fiação que corre de um ao outro. span: distância entre postes.
+function wiring(b, length, span) {
+    const x = 3.98, sag = z => { const t = (((-z - span / 2) % span) + span) % span / span; return Math.sin(t * Math.PI) * 0.55; };
+    for (let z = -span / 2; z > -length; z -= span) {
+        b.add('matte', new THREE.CylinderGeometry(0.1, 0.15, 8.6, 10), '#8d8378', x, 4.3, z);
+        ['#c8432f', '#f4efe4', '#3f7fc0'].forEach((color, i) => b.add('matte', new THREE.CylinderGeometry(0.165 - i * 0.004, 0.17 - i * 0.004, 0.5, 10), color, x, 0.5 + i * 0.5, z));
+        b.box('matte', '#6a5a4c', 1.5, 0.1, 0.1, x, 8.2, z); b.add('matte', new THREE.CylinderGeometry(0.2, 0.2, 0.6, 10), '#9a9c9c', x + 0.32, 7.1, z);
+    }
+    const step = length / 16;
+    for (const [dx, y] of [[-0.65, 8.28], [0, 8.28], [0.65, 8.28], [0, 6.7]]) for (let i = 0; i < 16; i++) {
+        const z1 = -i * step, y1 = y - sag(z1), y2 = y - sag(z1 - step);
+        b.box('matte', '#2a2528', 0.025, 0.025, Math.hypot(step, y2 - y1), x + dx, (y1 + y2) / 2, z1 - step / 2, Math.atan2(y2 - y1, step), 0, 0);
+    }
+}
+
+// Prédio alto de trás, branco e azul, com sacadas e quina arredondada.
+function tower(b, x, z, floors, color) {
+    const w = 11, d = 10, h = floors * 2.9;
+    b.box('wall', '#eef0f0', w, h, d, x, h / 2, z); b.box('wall', color, w * 0.5, h + 2.2, d * 0.5, x, h / 2 + 1.1, z);
+    b.add('wall', new THREE.CylinderGeometry(1.9, 1.9, h + 0.9, 18), color, x - w / 2, h / 2 + 0.45, z + d / 2);
+    for (let f = 1; f < floors; f++) {
+        const y = f * 2.9 + 1.5;
+        b.box('glass', '#ffffff', 0.1, 1.35, d * 0.62, x - w / 2 - 0.03, y, z - 0.9); b.box('glass', '#ffffff', w * 0.62, 1.35, 0.1, x + 0.9, y, z + d / 2 + 0.03);
+        b.box('wall', color, 0.9, 0.5, d * 0.66, x - w / 2 - 0.4, y - 1.05, z - 0.9); b.box('wall', color, w * 0.66, 0.5, 0.9, x + 0.9, y - 1.05, z + d / 2 + 0.4);
+        b.add('glass', new THREE.CylinderGeometry(1.94, 1.94, 1.1, 18), '#ffffff', x - w / 2, y, z + d / 2);
+    }
+}
+
+// Faixa de pedestres com a placa amarela dos dois lados.
+function crossing(b, z) {
+    for (let i = 0; i < 7; i++) b.add('paint', new THREE.PlaneGeometry(0.5, 2.6), '#f1ece0', -2.85 + i * 0.95, 0.008, z, -Math.PI / 2);
+    for (const x of [-5.42, 3.85]) {
+        b.add('matte', new THREE.CylinderGeometry(0.04, 0.04, 2.9, 8), '#b9bcbc', x, 1.45, z + 1.9);
+        b.round('matte', '#1c1a1c', 0.86, 0.86, 0.04, 0.02, x, 2.95, z + 1.92, 0, 0, Math.PI / 4); b.round('matte', '#ffb81c', 0.78, 0.78, 0.04, 0.02, x, 2.95, z + 1.94, 0, 0, Math.PI / 4);
+        b.add('matte', new THREE.SphereGeometry(0.055, 10, 8), '#1c1a1c', x, 3.2, z + 1.96);
+        b.box('matte', '#1c1a1c', 0.09, 0.24, 0.02, x, 3.02, z + 1.97);
+        for (const s of [-1, 1]) { b.box('matte', '#1c1a1c', 0.045, 0.24, 0.02, x + s * 0.06, 2.81, z + 1.97, 0, 0, s * 0.38); b.box('matte', '#1c1a1c', 0.04, 0.2, 0.02, x + s * 0.09, 3.02, z + 1.97, 0, 0, s * 0.6); }
     }
 }
 
@@ -203,6 +264,12 @@ function building(b, rand, zc, width, index) {
     const bay = width * 0.3;
     for (const s of [-1, 1]) {
         const wz = zc + s * width * 0.27;
+        // Em parte das casas, um dos lados é muro pintado em vez de vitrine.
+        if (s > 0 && index % 3 === 0) {
+            const g = new THREE.PlaneGeometry(width * 0.36, 2.5), uv = g.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) / 2 + (index % 2 ? 0 : 0.5));
+            b.add('mural', g, '#ffffff', front - 0.05, 1.8, wz + width * 0.03, 0, -Math.PI / 2, 0); continue;
+        }
         b.box('matte', trim, 0.14, 2.1, bay + 0.24, front - 0.02, 1.42, wz);
         b.add('shop', new THREE.PlaneGeometry(bay, 1.8), '#ffffff', front - 0.11, 1.45, wz, 0, -Math.PI / 2, 0);
         for (const k of [-0.5, 0, 0.5]) b.box('matte', trim, 0.07, 1.8, 0.07, front - 0.14, 1.45, wz + k * bay);
@@ -273,38 +340,39 @@ export function createChunk(materials, number, fine) {
     // ---- Pisos ----
     floor(b, 'road', '#ffffff', -3.4, 3.4, 0, 0, L, 4, 4);
     floor(b, 'walk', '#ffffff', 3.62, 6.9, 0.14, 0.14, L, 3.3, 3.2);
-    floor(b, 'road', '#ff8d6c', -5.4, -3.62, 0.03, 0.03, L, 4, 4);
+    floor(b, 'wall', '#b8483a', -5.4, -3.62, 0.03, 0.03, L, 4, 4); // ciclovia vermelha
     floor(b, 'deck', '#ffffff', -8, -5.4, 0.14, 0.14, L, 2.6, 1.6);
     floor(b, 'sand', '#ffffff', -13.2, -8, -0.3, -0.22, L, 5.2, 6);
     floor(b, 'sand', '#b98f68', -18.5, -13.2, -1.05, -0.3, L, 5.2, 6);
     floor(b, 'wall', '#7da05a', 6.9, 60, 0.05, 0.05, L, 1, 1);
-    b.box('deck', '#8a6a5a', 0.1, 0.5, L, -8.02, -0.1, -L / 2); b.box('matte', '#8a5638', 0.14, 0.3, L, -5.42, 0.01, -L / 2);
+    b.box('deck', '#8a6a5a', 0.1, 0.5, L, -8.02, -0.1, -L / 2);
     for (let i = 0; i < 24; i++) {
         const z = -(i + 0.5) * 2, c = i % 2 ? '#f6ead2' : '#e9dabd';
-        b.round('matte', c, 0.24, 0.24, 1.97, 0.05, 3.51, 0.05, z); b.round('matte', c, 0.24, 0.24, 1.97, 0.05, -3.51, 0.05, z);
+        b.round('matte', c, 0.24, 0.24, 1.97, 0.05, 3.51, 0.05, z); b.round('matte', c, 0.24, 0.24, 1.97, 0.05, -3.51, 0.05, z); b.box('matte', '#efe9dc', 0.2, 0.3, 2, -5.42, 0.05, z);
     }
     // ---- Pintura da pista ----
     const stripe = (x, z, w, d, color, y = 0.006) => b.add('paint', new THREE.PlaneGeometry(w, d), color, x, y, z, -Math.PI / 2);
     for (let z = 2.5; z < L; z += 4.8) for (const x of [-1.05, 1.05]) stripe(x, -z, 0.11, 2.2, '#fff1cc');
     for (const x of [-3.16, 3.16]) for (let i = 0; i < 12; i++) stripe(x, -(i + 0.5) * 4, 0.1, 4, '#ffc247');
-    for (let z = 1.5; z < L; z += 3) stripe(-4.5, -z, 0.07, 1.3, '#fff1cc', 0.036);
+    for (let z = 2; z < L; z += 4) stripe(-4.5, -z, 0.09, 1.9, '#ffc21a', 0.036);
+    if (number === 1) crossing(b, -23);
     // ---- Lado da praia ----
     for (let i = 0; i < 24; i++) {
         const z = -i * 2;
-        b.round('matte', '#7b4c31', 0.16, 1.1, 0.16, 0.03, -7.85, 0.66, z); b.round('matte', '#f2e3c4', 0.2, 0.06, 0.2, 0.02, -7.85, 1.23, z);
-        b.round('matte', '#99623f', 0.14, 0.08, 2, 0.03, -7.85, 1.1, z - 1); b.box('matte', '#7b4c31', 0.06, 0.07, 2, -7.85, 0.34, z - 1);
-        for (const s of [-1, 1]) b.box('matte', '#8a5638', 0.05, 0.07, 2.05, -7.85, 0.71, z - 1, s * 0.36);
+        b.round('matte', '#4f3226', 0.16, 1.1, 0.16, 0.03, -7.85, 0.66, z);
+        b.round('matte', '#6b4331', 0.2, 0.09, 2, 0.03, -7.85, 1.18, z - 1); b.box('matte', '#4f3226', 0.06, 0.07, 2, -7.85, 0.34, z - 1);
+        for (const s of [-1, 1]) b.box('matte', '#5e3b2b', 0.06, 0.08, 1.24, -7.85, 0.72, z - 1 + s * 0.5, s * 0.64);
     }
-    for (const z of [-9, -21, -33, -45]) palm(b, rand, -5.75 - rand() * 0.3, z, 5.6 + rand() * 1.3, -0.5 - rand() * 0.5);
-    for (const z of [-3, -27]) {
-        b.add('matte', new THREE.CylinderGeometry(0.07, 0.11, 5, 10), '#2c4a4f', -6.2, 2.6, z); b.add('matte', new THREE.CylinderGeometry(0.2, 0.24, 0.3, 12), '#2c4a4f', -6.2, 0.28, z);
-        for (const s of [-1, 1]) { b.round('matte', '#2c4a4f', 0.9, 0.06, 0.06, 0.02, -6.2 + s * 0.42, 5.05, z, 0, 0, s * 0.16); lantern(b, -6.2 + s * 0.82, 4.62, z, '#ffe2a8', 1.15); }
-    }
+    for (const z of [-21, -45]) almond(b, rand, -6.5, z);
+    for (const z of [-9, -33]) palm(b, rand, -5.75 - rand() * 0.3, z, 5.6 + rand() * 1.3, -0.5 - rand() * 0.5);
+    for (const z of [-3, -27]) gullPost(b, -5.42, z);
+    // Bancos compridos de madeira encostados no guarda-corpo.
     for (const z of [-15, -38]) {
-        for (let k = 0; k < 4; k++) b.round('matte', '#c98552', 0.12, 0.05, 1.8, 0.02, -7.15 + k * 0.15, 0.62, z);
-        for (let k = 0; k < 3; k++) b.round('matte', '#c98552', 0.05, 0.12, 1.8, 0.02, -7.3, 0.8 + k * 0.16, z);
-        for (const s of [-0.7, 0.7]) b.box('matte', '#2c4a4f', 0.5, 0.46, 0.07, -6.95, 0.38, z + s);
+        b.round('matte', '#8f452c', 0.56, 0.5, 6, 0.03, -7.4, 0.39, z); b.round('matte', '#a9573a', 0.64, 0.07, 6.1, 0.02, -7.4, 0.67, z);
+        for (let k = 1; k < 12; k++) b.box('matte', '#5f2c1d', 0.02, 0.46, 0.025, -7.12, 0.39, z - 3 + k * 0.5);
     }
+    // Restinga entre o deck e a areia.
+    for (let i = 0; i < 18; i++) bush(b, rand, -8.7 - rand() * 1.1, -0.12, -(i + rand()) * 2.6, 0.45 + rand() * 0.4, null, 0.75);
     // Poucos guarda-sóis, para não tapar o reflexo do sol na água.
     for (let i = 0; i < 2; i++) parasol(b, -10.5 - rand() * 1.9, -8 - i * 24 - rand() * 5, i + variant);
     // ---- Lado do comércio ----
@@ -313,6 +381,9 @@ export function createChunk(materials, number, fine) {
         b.round('matte', '#b5603a', 0.8, 0.6, 0.8, 0.06, 4.35, 0.42, z);
         bush(b, rand, 4.35, 0.95, z, 0.52, '#ff6a8a'); bush(b, rand, 4.2, 0.84, z + 0.22, 0.34, '#ffc247');
     }
+    wiring(b, L, 24);
+    tower(b, 21, -12 - rand() * 6, 9 + number % 3, ['#8fb0d8', '#d9b48c', '#9cc4bd'][number % 3]);
+    if (number % 2 === 0) tower(b, 24, -36, 7 + number, '#c9d3dc');
     papelPicado(b, -14); papelPicado(b, -38);
     return b.build(materials);
 }
@@ -324,7 +395,7 @@ export function createSea(scene) {
         uniforms,
         vertexShader: 'varying vec3 vWorld; void main() { vec4 p = modelMatrix * vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
         fragmentShader: `${FOG}
-            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar, uDeep; uniform vec3 uPath, uGlint; varying vec3 vWorld;
+            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar, uDeep; uniform vec3 uPath, uGlint, uFoam; varying vec3 vWorld;
             void main() {
                 vec2 p = vec2(vWorld.x, vWorld.z - uTravel);
                 vec3 ray = vWorld - cameraPosition; float d = length(ray); vec3 view = ray / d;
@@ -350,6 +421,15 @@ export function createSea(scene) {
                 // Não há mar debaixo da rua: nas descidas a pista fica abaixo da água e seria coberta por ela.
                 float ahead = max(0., -vWorld.z), side = vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012), land = smoothstep(-14., 10., side);
                 if (side > -12. && ahead < uFar) discard;
+                // Mar mexido do Gravatá: linhas de onda quebrando uma atrás da outra até a areia.
+                float crest = 0., calm = 1. / (1. + d * .007), bend = (texture2D(uWaves, vec2(p.y * .006, .3)).x - .5) * 16. + (texture2D(uWaves, p * .05).x - .5) * 5.;
+                float lace = smoothstep(.3, .62, texture2D(uWaves, p * .16 + uTime * .01).x * .6 + texture2D(uWaves, p * .41).y * .4);
+                for (int i = 0; i < 4; i++) {
+                    float phase = fract(float(i) * .25 + uTime * .022), behind = -23. - 52. * (1. - phase) + bend - side;
+                    float gap = smoothstep(.36, .56, texture2D(uWaves, vec2(p.y * .011 + float(i) * .37, .7)).y);
+                    crest += smoothstep(-.5, .1, behind) * (smoothstep(1.6, .2, behind) + smoothstep(8., 0., behind) * lace * .6) * gap * smoothstep(0., .2, phase) * smoothstep(1., .9, phase);
+                }
+                color = mix(color, uFoam * .85, clamp(crest, 0., 1.) * calm * .85);
                 gl_FragColor = vec4(mix(applyHaze(color, ray * .45), applyHaze(color, ray * 6.), land), 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -387,12 +467,22 @@ export function createSea(scene) {
     foam.frustumCulled = false; foam.renderOrder = 2; scene.add(foam);
 }
 
-export function createHills(scene) {
-    const group = new THREE.Group(); scene.add(group);
-    const noise = tex.tileNoise(301, 4, 5), material = worldMaterial(new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
-    material.onBeforeCompile = (base => shader => { base(shader); shader.vertexShader = shader.vertexShader.replace('bendWorld(modelMatrix * mvPosition)', '(modelMatrix * mvPosition)'); })(material.onBeforeCompile);
+// Material do fundo: não acompanha a curva da pista e tem névoa própria, mais leve que a que esconde o fim da rua.
+function backdrop(material) {
+    const base = material.onBeforeCompile;
+    material.onBeforeCompile = shader => {
+        base(shader); shader.vertexShader = shader.vertexShader.replace('bendWorld(modelMatrix * mvPosition)', '(modelMatrix * mvPosition)');
+        shader.fragmentShader = shader.fragmentShader.replace(/gl_FragColor\.rgb = applyHaze[^\n]*\n[^\n]*uFar[^\n]*\n/, 'gl_FragColor.rgb = applyHaze(gl_FragColor.rgb, vRay * .62);\n');
+    };
     material.customProgramCacheKey = () => 'hills';
-    const ridge = (x, z, w, d, h, seed) => {
+}
+
+// Fundo de cada sentido: group.children[0] na ida, [1] na volta.
+export function createHills(scene) {
+    const group = new THREE.Group(), going = new THREE.Group(), coming = new THREE.Group(); group.add(going, coming); scene.add(group);
+    const noise = tex.tileNoise(301, 4, 5), material = worldMaterial(new THREE.MeshStandardMaterial({ roughness: 1, vertexColors: true }));
+    backdrop(material);
+    const ridge = (to, x, z, w, d, h, seed) => {
         const g = new THREE.PlaneGeometry(w, d, 70, 22).rotateX(-Math.PI / 2), p = g.attributes.position, colors = [], low = new THREE.Color('#2f5a3a'), high = new THREE.Color('#6f8a4c');
         for (let i = 0; i < p.count; i++) {
             const u = p.getX(i) / w + 0.5, v = p.getZ(i) / d + 0.5, mask = Math.pow(Math.sin(u * Math.PI), 0.7) * Math.sin(v * Math.PI);
@@ -400,10 +490,25 @@ export function createHills(scene) {
             p.setY(i, y); const c = low.clone().lerp(high, noise(u * 4, v * 4)); colors.push(c.r, c.g, c.b);
         }
         g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3)); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, material); m.position.set(x, -1.5, z); group.add(m);
+        const m = new THREE.Mesh(g, material); m.position.set(x, -1.5, z); to.add(m);
     };
-    ridge(95, -235, 260, 90, 52, 0.13); // O vão entre estes dois morros é onde o sol se põe na água.
-    ridge(62, -330, 340, 90, 50, 0.61); ridge(-430, -400, 230, 70, 30, 0.37);
+    // Ida: a cidade no fim da praia e uma serra baixa do outro lado da água.
+    ridge(going, 110, -330, 260, 90, 24, 0.13); ridge(going, -330, -430, 400, 70, 15, 0.37);
+    const rand = tex.random(412), windows = tex.farWindows();
+    const far = worldMaterial(new THREE.MeshStandardMaterial({ map: windows, emissiveMap: windows, emissive: '#ffffff', emissiveIntensity: 0.12, roughness: 0.9, vertexColors: true }));
+    backdrop(far);
+    const b = new Batch(false);
+    for (let i = 0; i < 20; i++) { const w = 9 + rand() * 7, h = 12 + rand() * 30 * Math.min(1, 0.3 + i * 0.07); b.box('far', ['#f2efe8', '#cfdbe6', '#e6cfb8', '#c8d6d2'][i % 4], w, h, 10, -14 + i * 7, h / 2 - 1.5, -225 - rand() * 45); }
+    going.add(b.build({ far })); going.children.at(-1).children.forEach(m => { m.castShadow = m.receiveShadow = false; });
+    // Volta: o morro verde que desce até a água, com as pedras logo depois da ponta.
+    ridge(coming, 62, -250, 210, 90, 46, 0.61); ridge(coming, -2, -215, 82, 50, 21, 0.24);
+    const stone = new Batch(false);
+    for (let i = 0; i < 16; i++) {
+        const t = i / 15, r = 1.2 + rand() * 1.6 + Math.sin(t * Math.PI) * 1.8, g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position;
+        for (let k = 0; k < p.count; k++) { const n = 0.8 + 0.4 * noise(p.getX(k) * 0.31 + i * 0.17, p.getY(k) * 0.31 + p.getZ(k) * 0.2); p.setXYZ(k, p.getX(k) * n, p.getY(k) * n, p.getZ(k) * n); }
+        g.computeVertexNormals(); stone.add('rock', g, ['#8a7460', '#6f6257', '#a08a70'][i % 3], -62 + t * 22, -0.9, -200 + rand() * 7, 0, rand() * 6, 0, r * 1.5, r * 0.75, r);
+    }
+    const rocks = stone.build({ rock: material }); rocks.children[0].castShadow = false; coming.add(rocks);
     return group;
 }
 

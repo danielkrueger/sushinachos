@@ -87,6 +87,7 @@ export async function createStage({ host, quality, onSlow, onLost }) {
     let side = 1;
     function setSide(next) {
         side = next; canvas.style.transform = side < 0 ? 'scaleX(-1)' : '';
+        hills.children[0].visible = side > 0; hills.children[1].visible = side < 0;
         for (const m of [materials.sign, materials.coin]) for (const t of new Set([m.map, m.emissiveMap])) if (t) { t.repeat.x = side; t.offset.x = side < 0 ? 1 : 0; }
     }
     const watch = { time: -1.5, frames: 0, slow: 0, last: 0 };

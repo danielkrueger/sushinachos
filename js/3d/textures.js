@@ -158,7 +158,7 @@ export function planks() {
             const w = wood(u, v);
             if (w.gap) return [58, 34, 24];
             const k = tone[w.row] * (0.72 + w.g * 0.52);
-            return [190 * k, 124 * k, 74 * k];
+            return [158 * k, 122 * k, 98 * k];
         }),
         bump: pixels(512, (u, v) => { const w = wood(u, v), h = w.gap ? 0 : 150 + w.g * 90; return [h, h, h]; }, { srgb: false })
     };
@@ -216,6 +216,39 @@ export function shopWindow() {
         for (let i = 0; i < 4; i++) { const x = 50 + i * 125 + rand() * 40, y = 160 + rand() * 14; c.beginPath(); c.arc(x, y, 15, 0, 7); c.fill(); c.beginPath(); c.ellipse(x, y + 54, 27, 42, 0, 0, 7); c.fill(); }
         c.fillRect(0, 226, w, 30);
     }, { repeat: false });
+}
+
+// Muros pintados da orla: em cima, bolhas e ondas sobre laranja; embaixo, coqueiro em traço branco sobre preto.
+export function murals() {
+    return draw(1024, 1024, (c, w, h) => {
+        const rand = random(77), half = h / 2;
+        c.fillStyle = '#d2694a'; c.fillRect(0, 0, w, half);
+        ['#e8527a', '#f2a03c', '#7a4aa8', '#2f9fb4'].forEach((color, i) => {
+            c.strokeStyle = color; c.lineWidth = 46; c.beginPath();
+            for (let x = -20; x <= w + 20; x += 20) c.lineTo(x, half - 30 - i * 40 - Math.sin(x / 150 + i * 0.35) * 62 - x * 0.05);
+            c.stroke();
+        });
+        for (let i = 0; i < 60; i++) { c.fillStyle = ['#1f5fa0', '#35b0ac', '#ffd24a', '#f7f0dc', '#8a3f9c'][i % 5]; c.beginPath(); c.arc(rand() * w, rand() * half * 0.62, 7 + rand() * 24, 0, 7); c.fill(); }
+        c.save(); c.translate(0, half); c.beginPath(); c.rect(0, 0, w, half); c.clip();
+        c.fillStyle = '#17161c'; c.fillRect(0, 0, w, half);
+        c.strokeStyle = '#f4f1ea'; c.lineWidth = 8; c.lineCap = c.lineJoin = 'round';
+        const line = (...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 4) c.quadraticCurveTo(p[i], p[i + 1], p[i + 2], p[i + 3]); c.stroke(); };
+        line(330, 440, 350, 300, 440, 170); line(390, 440, 400, 300, 462, 178);
+        for (let i = 1; i < 7; i++) line(336 + i * 15, 440 - i * 38, 362 + i * 14, 452 - i * 38, 388 + i * 10, 436 - i * 38);
+        for (const [x, y] of [[-190, 50], [-150, -50], [-40, -120], [90, -110], [190, -40], [200, 70]]) { line(450, 170, 450 + x * 0.55, 130 + y * 0.9, 450 + x, 180 + y); line(450, 170, 450 + x * 0.5, 185 + y * 0.6, 450 + x, 180 + y); }
+        c.beginPath(); c.arc(790, 330, 92, Math.PI, 0); c.stroke(); line(40, 330, 180, 300, 300, 335, 320, 340, 330, 338); line(520, 330, 720, 335, 980, 326);
+        for (const y of [370, 405, 440]) line(560, y, 700, y - 16, 790, y, 880, y + 16, 980, y);
+        for (const [x, y] of [[130, 120], [200, 90], [250, 150]]) line(x, y, x + 14, y - 16, x + 24, y, x + 38, y - 16, x + 50, y);
+        c.restore();
+    }, { repeat: false });
+}
+
+// Janelas dos prédios ao longe, algumas acesas.
+export function farWindows() {
+    return draw(64, 128, (c, w, h) => {
+        const rand = random(78); c.fillStyle = '#e9e6e2'; c.fillRect(0, 0, w, h);
+        for (let y = 4; y < h; y += 8) for (let x = 4; x < w; x += 10) { c.fillStyle = rand() < 0.25 ? '#ffd28a' : '#6f8499'; c.fillRect(x, y, 6, 4); }
+    });
 }
 
 // Folha de palmeira com recorte: u ao longo da nervura, v atravessado.
