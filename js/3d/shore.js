@@ -322,7 +322,7 @@ export function createSea(scene) {
         uniforms,
         vertexShader: 'varying vec3 vWorld; void main() { vec4 p = modelMatrix * vec4(position, 1.); vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
         fragmentShader: `${FOG}
-            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve; varying vec3 vWorld;
+            uniform sampler2D uWaves, uSky; uniform float uTime, uTravel, uCurve, uFar; varying vec3 vWorld;
             void main() {
                 vec2 p = vec2(vWorld.x, vWorld.z - uTravel);
                 vec3 ray = vWorld - cameraPosition; float d = length(ray); vec3 view = ray / d;
@@ -341,8 +341,9 @@ export function createSea(scene) {
                 // Brilho do sol quebrado em pontos pela inclinação das ondas.
                 float spark = pow(max(dot(r, uSun), 0.), 190.);
                 color += vec3(9., 5., 2.) * spark;
-                // Atrás da rua não há mar: some na névoa quando a ladeira esconde a pista.
-                float ahead = max(0., -vWorld.z), land = smoothstep(-14., 10., vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012));
+                // Não há mar debaixo da rua: nas descidas a pista fica abaixo da água e seria coberta por ela.
+                float ahead = max(0., -vWorld.z), side = vWorld.x - uCurve * ahead * ahead / (1. + ahead * .012), land = smoothstep(-14., 10., side);
+                if (side > -12. && ahead < uFar) discard;
                 gl_FragColor = vec4(mix(applyHaze(color, ray), applyHaze(color, ray * 6.), land), 1.);
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>

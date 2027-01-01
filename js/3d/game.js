@@ -56,7 +56,7 @@ export async function start() {
 
     createSky(renderer, scene);
     const sun = createLights(scene), hills = createHills(scene), glare = createGlare(scene);
-    createSea(scene); shared.uHill.value = 0.65; // ladeira leve: um topo mais alto esconderia os buracos da pista
+    createSea(scene); shared.uHill.value = 1.1; // acima disso o topo da ladeira começa a esconder os buracos da pista
     const fine = level === 'alta', materials = createMaterials(), objects = createObjects(materials, fine);
     const chunks = Array.from({ length: QUALITY[level].chunks }, (_, i) => createChunk(materials, i, fine));
     const finish = createFinish(materials), effects = createEffects(scene);
