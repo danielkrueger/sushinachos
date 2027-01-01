@@ -177,7 +177,7 @@ test('each stage plants one pepper in the free lane, clear of obstacles',()=>{
 test('pepper is faster than the turbo, keeps the speed cap, gives no points and leaves the turbo ready',()=>{
  const g=game('runner');g.spawnTimer=99;g.update(.01);const cruise=g.cruiseSpeed();
  g.objects=[{lane:1,z:.1,kind:'pepper',checked:false}];g.update(.02);assert.equal(g.state,'playing');assert.equal(g.coins,0);assert.equal(g.objects[0].taken,true);
- g.update(.01);assert.ok(Math.abs(g.speed/cruise-1.75)<.01);assert.equal(g.turbo(),false);assert.equal(g.turboCooldown,0);
+ g.update(.01);assert.ok(Math.abs(g.speed/cruise-1.6)<.01);assert.equal(g.turbo(),false);assert.equal(g.turboCooldown,0);
  let time=0;while(g.pepperTime>0){g.update(.02);time+=.02;}assert.ok(Math.abs(time-4)<.1);g.update(.02);assert.ok(g.speed<cruise*1.1);assert.equal(g.turbo(),true);
  const fast=game('runner');fast.distance=fast.stageStart=6000;fast.spawnTimer=99;fast.pepperTime=4;fast.update(.01);assert.equal(fast.speed,50);
  g.pepperTime=4;g.distance=g.stageStart+g.stageLength()-.1;g.update(.02);assert.equal(g.pepperTime,0);

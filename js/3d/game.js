@@ -117,7 +117,7 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     // ---- Quadro ----
-    const matrix = new THREE.Matrix4(), spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+    const matrix = new THREE.Matrix4(), spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), big = new THREE.Vector3(1.3, 1.3, 1.3);
     const right = new THREE.Vector3(), over = new THREE.Vector3();
 
     function placeWorld(facing) {
@@ -137,7 +137,7 @@ export async function createStage({ host, quality, onLost }) {
             if (o.taken || o.z > shared.uFar.value) continue;
             // O portal sobe depois de vencido, para não tapar a câmera que vem atrás.
             const coin = o.kind === 'coin', pepper = o.kind === 'pepper', lift = o.kind === 'arch' && !o.hit && o.z < 0 ? o.z * o.z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + o.z * 0.12 : pepper ? Math.sin(time * 2.6) * 0.7 : 0);
-            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : pepper ? 1.15 + Math.sin(time * 4) * 0.1 : lift, -o.z), spin, one));
+            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : pepper ? 1.15 + Math.sin(time * 4) * 0.1 : lift, -o.z), spin, pepper ? big : one));
         }
         for (const o of Object.values(objects)) o.end();
     }
@@ -173,7 +173,7 @@ export async function createStage({ host, quality, onLost }) {
 
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
         const portrait = camera.aspect < 0.8, back = menu || r.arrivalTime > 0 ? 0 : 1;
-        orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, pepper ? 1.25 : turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
+        orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
         const k = smoothstep(orbit, 0, 1), a = lerp(-2.81, 0, k), radius = lerp(portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
         const height = lerp(1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);

@@ -109,7 +109,7 @@ class RunnerRules {
         if(this.state==='gameover') {this.crashTime+=dt;this.damageProgress=Math.min(1,this.crashTime/.75);this.impactTime=Math.max(0,this.impactTime-dt);if(this.crashTime>(this.hitObject?.kind==='hole'?1.5:1.15)){this.state='ended';this.onGameOver(this.score);}return;}
         if(this.state==='arriving') {this.arrive(dt);this.updateScore();return;}
         if(this.state!=='playing') return;
-        this.speed=Math.min(50,this.cruiseSpeed()*(this.pepperTime>0?1.75:this.turboTime>0?1.5:1));const step=this.speed*dt;this.distance+=step;
+        this.speed=Math.min(50,this.cruiseSpeed()*(this.pepperTime>0?1.6:this.turboTime>0?1.5:1));const step=this.speed*dt;this.distance+=step;
         this.physics(dt,15);
         this.spawnTimer-=step/19;
         if(this.spawnTimer<=0){this.spawnRow();}
