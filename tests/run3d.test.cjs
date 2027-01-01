@@ -107,3 +107,12 @@ test('every image the 3D scene loads is in the repository',()=>{
  assert.ok(used.includes('assets/fachada-letreiro.jpg'));
  for(const f of used)assert.ok(fs.existsSync(path.join(__dirname,'..',f)),f);
 });
+test('no street object sits exactly on the limit where the restaurant hides it, which would make it blink',()=>{
+ const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);
+ const [,shops,others]=fs.readFileSync('js/3d/atmosphere.js','utf8').match(/uEnd \+ \(anchor\.x > 5\. \? ([\d.]+) : ([\d.]+)\)/).map(Number);
+ // Lugares fixos em cada trecho de 48 m: lojas, vasos e postes. O restaurante fica 9 m depois da parada e a rua acaba 4,4 m antes dele.
+ const places=[[shops,[4.8,14.4,24,33.6,43.2]],[others,[9.6,28.8,48,12,36]]],length=stage=>scope.Rules.prototype.stageLength.call({stage});
+ const stops=[1,3].map(stage=>length(stage)+30);
+ for(let stage=0,at=0;stage<24;stage++){at+=length(stage)+30;if(stage%2)stops.push(at);}
+ for(const stop of stops)for(const [limit,list] of places)for(const z of list){const gap=((z-(stop+4.6-limit))%48+48)%48;assert.ok(Math.min(gap,48-gap)>.02,`parada ${stop}, objeto em ${z}`);}
+});
