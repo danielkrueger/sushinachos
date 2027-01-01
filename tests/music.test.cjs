@@ -4,36 +4,49 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 // AudioContext de mentira: registra o que foi ligado, agendado e parado.
-function audio({fail=false,muted=null,active=true}={}){
- const sources=[],gains=[],contexts=[],store=new Map(muted===null?[]:[['sushinachosMuted',muted]]);
+function audio({fail=false,muted=null,active=true,search=''}={}){
+ let oscillators=0;const sources=[],gains=[],contexts=[],vibrations=[],store=new Map(muted===null?[]:[['sushinachosMuted',muted]]);
  const param=value=>({value,ramps:[],steps:[],setValueAtTime(v,t){this.steps.push([Math.round(v*1000)/1000,Math.round(t*100)/100]);},cancelScheduledValues(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(v,t){this.ramps.push([v,Math.round(t*100)/100]);this.value=v;}});
  const node=extra=>({to:null,connect(n){this.to=n;return n;},disconnect(){this.to=null;},...extra});
  class Context{
   constructor(){this.state='running';this.currentTime=10;this.sampleRate=100;this.destination={};contexts.push(this);}
   createGain(){const g=node({gain:param(1)});gains.push(g);return g;}
-  createOscillator(){return node({frequency:param(0),start(){},stop(){}});}
+  createOscillator(){oscillators++;return node({frequency:param(0),start(){},stop(){}});}
   createBiquadFilter(){return node({frequency:param(0),Q:param(0)});}
   createBuffer(){return {getChannelData:()=>[]};}
   createBufferSource(){const s=node({playbackRate:param(1),loop:false,started:null,stopped:null,start(...a){this.started=a;},stop(t){this.stopped=t??'já';}});sources.push(s);return s;}
   suspend(){this.state='suspended';return Promise.resolve();}
   resume(){this.state='running';return Promise.resolve();}
  }
- const window={AudioContext:Context,OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
+ const window={location:{search},AudioContext:Context,OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
  vm.runInNewContext(fs.readFileSync('js/audio.js','utf8'),{window,console:{warn(){}},Math,Set,
-  navigator:{userActivation:{hasBeenActive:active}},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
+  navigator:{userActivation:{hasBeenActive:active},vibrate:p=>vibrations.push(p)},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
   fetch:async url=>({ok:!fail,status:fail?404:200,arrayBuffer:async()=>url})});
  const music=name=>sources.filter(s=>s.buffer===`assets/audio/${name}.m4a`);
- return {api:window.ChefJohnAudio,contexts,gains,store,music,settle:()=>new Promise(r=>setImmediate(r))};
+ return {api:window.ChefJohnAudio,contexts,gains,store,music,vibrations,beeps:()=>oscillators,settle:()=>new Promise(r=>setImmediate(r))};
 }
 async function running(options){const a=audio(options);a.api.unlock();a.api.prepareMusic(true);await a.settle();a.api.startMusic();return a;}
 
 test('race music plays the opening once, then loops through its own volume',async()=>{
  const a=await running(),[race]=a.music('corrida');
  assert.equal(race.loop,true);assert.equal(race.loopStart,2.887833);assert.equal(race.loopEnd,92.887833);assert.deepEqual(race.started,[0,0]);
- const bus=race.to.to;assert.equal(bus.gain.value,.35);assert.equal(bus.to.to,a.contexts[0].destination);
+ const bus=race.to.to.to;assert.equal(bus.gain.value,.35);assert.equal(bus.to.to,a.contexts[0].destination);
 });
-test('turbo jumps the same track two semitones up and back, without sliding',async()=>{
- const a=await running(),[race]=a.music('corrida');
+test('turbo swaps to the faster take at the same point of the song, keeping the pitch',async()=>{
+ const a=await running(),near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,`${x} ${y}`),clock=a.contexts[0];
+ clock.currentTime=40;a.api.turboMusic();
+ const [fast]=a.music('corrida-turbo');near(fast.started[0],40.14);near(fast.started[1],30.14/1.15);
+ near(fast.loopStart,2.887833/1.15);near(fast.loopEnd,92.887833/1.15);assert.equal(fast.playbackRate.value,1);
+ near(a.music('corrida')[0].stopped,40.17);assert.equal(fast.to.to,a.music('corrida')[0].to.to);
+ clock.currentTime=43;a.api.endTurboMusic(.12);a.api.normalMusic();
+ assert.equal(a.music('corrida').length,2);near(a.music('corrida')[1].started[1],30.14+(43.12-40.14)*1.15);
+});
+test('the swap follows the song around its loop',async()=>{
+ const a=await running();a.contexts[0].currentTime=10+95;a.api.turboMusic();
+ assert.ok(Math.abs(a.music('corrida-turbo')[0].started[1]-(95.14-90)/1.15)<1e-6);
+});
+test('with ?turbo=tom the same track jumps two semitones up and back, without sliding',async()=>{
+ const a=await running({search:'?turbo=tom'}),[race]=a.music('corrida');
  a.api.turboMusic();a.api.endTurboMusic(.1);
  assert.deepEqual(race.playbackRate.steps,[[1.122,10.14],[1,10.1]]);assert.deepEqual(race.playbackRate.ramps,[]);assert.equal(a.music('corrida').length,1);
 });
@@ -42,6 +55,21 @@ test('arrival jingle plays once and the next stage restarts the track',async()=>
  a.api.stopMusic(1.5);assert.equal(a.music('corrida')[0].stopped,11.55);
  a.api.play('arrival');assert.equal(a.music('chegada').length,1);assert.equal(a.music('chegada')[0].stopped,null);
  a.api.startMusic();assert.equal(a.music('corrida').length,2);assert.deepEqual(a.music('corrida')[1].started,[0,0]);
+});
+test('the game over jingle replaces the beeps in the 3D run and fades when the player moves on',async()=>{
+ for(const next of [true,false]){
+  const a=await running(),beeps=a.beeps();
+  a.api.play('gameover');const [jingle]=a.music('fim-de-jogo');
+  assert.equal(a.beeps(),beeps);assert.equal(a.vibrations.length,1);assert.equal(jingle.loop,false);assert.equal(jingle.to.to.to.gain.value,.35);
+  a.api.prepareMusic(next);assert.deepEqual(jingle.to.to.gain.ramps,[[0,10.2]]);assert.equal(jingle.stopped,10.25);
+ }
+});
+test('without the jingle, game over keeps its beeps and vibration',async()=>{
+ const other=audio();other.api.unlock();other.api.prepareMusic(false);
+ for(const a of [other,await running({fail:true})]){const beeps=a.beeps();a.api.play('gameover');assert.equal(a.beeps(),beeps+2);assert.equal(a.vibrations.length,1);}
+});
+test('quitting while paused leaves nothing to leak into the next game',async()=>{
+ const a=await running();a.api.pause();a.api.prepareMusic(false);assert.equal(a.music('corrida')[0].stopped,'já');
 });
 test('music that arrives late starts by itself, and only if still wanted',async()=>{
  const late=audio();late.api.unlock();late.api.prepareMusic(true);late.api.startMusic();
@@ -62,7 +90,7 @@ test('nothing is created before the first touch',()=>{
  const a=audio({active:false});a.api.unlock();a.api.play('coin');assert.equal(a.contexts.length,0);
 });
 test('the sound button silences effects and music and is remembered',async()=>{
- const a=await running(),output=a.music('corrida')[0].to.to.to;
+ const a=await running(),output=a.music('corrida')[0].to.to.to.to;
  a.api.setMuted(true);assert.equal(output.gain.value,0);assert.equal(a.store.get('sushinachosMuted'),'1');
  const next=audio({muted:'1'});assert.equal(next.api.isMuted(),true);next.api.unlock();assert.equal(next.gains[0].gain.value,0);
 });
