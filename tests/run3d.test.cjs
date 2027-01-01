@@ -22,7 +22,7 @@ test('the 3D runner only draws: it inherits the rules and overrides none of them
  const body=fs.readFileSync('js/3d/game.js','utf8').split('class Runner3D extends RunnerRules')[1];
  assert.ok(body);
  const methods=[...body.matchAll(/^    (\w+)\(.*\{/gm)].map(m=>m[1]).sort();
- assert.deepEqual(methods,['constructor','detail','onCoin','preview','render','resize','update']);
+ assert.deepEqual(methods,['advance','constructor','detail','onCoin','preview','render','resize']);
 });
 test('a live run can move to a rebuilt scene with its state',()=>{
  const main=fs.readFileSync('js/main.js','utf8');

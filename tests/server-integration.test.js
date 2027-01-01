@@ -10,6 +10,12 @@ const { createPglitePool } = require('../lib/pglite-pool');
 const adminAuth = require('../lib/admin-auth');
 const server = require('../server');
 
+// The server reads Date.now(); tests let time pass without waiting for it.
+const realNow = Date.now;
+let skipped = 0;
+Date.now = () => realNow() + skipped;
+const playFor = seconds => { skipped += seconds * 1000; };
+
 async function withServer(fn) {
   const pglite = new PGlite();
   const pool = createPglitePool(pglite);
@@ -64,8 +70,8 @@ async function insertActiveCampaign(pool, overrides = {}) {
   const now = Date.now();
   const base = {
     title: 'Campanha de teste', bannerText: 'Banner', description: 'Descrição',
-    kind: 'challenge', game: 'runner', metric: 'score', aggregation: 'best', target: 100,
-    multiplier: 1, startsAt: new Date(now - 60000).toISOString(), endsAt: new Date(now + 3600000).toISOString(),
+    kind: 'challenge', game: 'catcher', metric: 'score', aggregation: 'best', target: 100,
+    multiplier: 1, startsAt: new Date(now - 24 * 3600000).toISOString(), endsAt: new Date(now + 3600000).toISOString(),
     weekdays: null, dailyStart: null, dailyEnd: null, prizeTitle: 'Prêmio', prizeDescription: 'Descrição do prêmio',
     stock: null, perPlayerLimit: 1, couponValidDays: 7, challengerName: null, challengerScore: null, status: 'active',
     ...overrides
@@ -83,12 +89,13 @@ async function insertActiveCampaign(pool, overrides = {}) {
   return result.rows[0];
 }
 
-async function submitPlay(base, { token, session, game = 'runner', score = 50, duration = 5, deliveries } = {}) {
+async function submitPlay(base, { token, session, game = 'catcher', score = 50, duration = 10 } = {}) {
+  playFor(duration);
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers['X-Player-Token'] = token;
   const res = await fetch(`${base}/api/plays`, {
     method: 'POST', headers,
-    body: JSON.stringify({ session, game, score, duration, ...(deliveries !== undefined ? { deliveries } : {}) })
+    body: JSON.stringify({ session, game, score, duration })
   });
   return { res, body: await res.json() };
 }
@@ -100,7 +107,7 @@ test('integration: register, play and earn a coupon when the target is reached',
     await insertActiveCampaign(pool, { target: 40 });
     const { token } = await registerPlayer(base);
     const session = await createSession(base);
-    const { res, body } = await submitPlay(base, { token, session, score: 50, duration: 5 });
+    const { res, body } = await submitPlay(base, { token, session, score: 50, duration: 10 });
     assert.equal(res.status, 201);
     assert.equal(body.registered, true);
     assert.equal(body.campaigns.length, 1);
@@ -116,7 +123,7 @@ test('integration: anonymous plays are recorded but earn no campaign progress or
   await withServer(async ({ pool, base }) => {
     await insertActiveCampaign(pool, { target: 10 });
     const session = await createSession(base);
-    const { res, body } = await submitPlay(base, { session, score: 50, duration: 5 });
+    const { res, body } = await submitPlay(base, { session, score: 50, duration: 10 });
     assert.equal(res.status, 201);
     assert.equal(body.registered, false);
     assert.deepEqual(body.campaigns, []);
@@ -135,13 +142,13 @@ test('integration: progress aggregation differs between best and sum', async () 
     const { token } = await registerPlayer(base);
 
     let session = await createSession(base);
-    let { body } = await submitPlay(base, { token, session, score: 300, duration: 5 });
+    let { body } = await submitPlay(base, { token, session, score: 300, duration: 60 });
     let byId = Object.fromEntries(body.campaigns.map(c => [c.title, c]));
     assert.equal(byId.Best.progress, 300);
     assert.equal(byId.Sum.progress, 300);
 
     session = await createSession(base);
-    ({ body } = await submitPlay(base, { token, session, score: 100, duration: 5 }));
+    ({ body } = await submitPlay(base, { token, session, score: 100, duration: 60 }));
     byId = Object.fromEntries(body.campaigns.map(c => [c.title, c]));
     assert.equal(byId.Best.progress, 300); // best of [300,100]
     assert.equal(byId.Sum.progress, 400); // sum of [300,100]
@@ -154,7 +161,7 @@ test('integration: multiplier scales the value credited to a campaign', async ()
     await insertActiveCampaign(pool, { multiplier: 2, target: 10000 });
     const { token } = await registerPlayer(base);
     const session = await createSession(base);
-    const { body } = await submitPlay(base, { token, session, score: 50, duration: 5 });
+    const { body } = await submitPlay(base, { token, session, score: 50, duration: 10 });
     assert.equal(body.campaigns[0].progress, 100); // 50 * 2
   });
 });
@@ -166,11 +173,11 @@ test('integration: exhausted stock stops issuing coupons', async () => {
     const { token: tokenB } = await registerPlayer(base, { name: 'B', phone: '47991110002' });
 
     const s1 = await createSession(base);
-    const r1 = await submitPlay(base, { token: tokenA, session: s1, score: 50, duration: 5 });
+    const r1 = await submitPlay(base, { token: tokenA, session: s1, score: 50, duration: 10 });
     assert.equal(r1.body.newCoupons.length, 1);
 
     const s2 = await createSession(base);
-    const r2 = await submitPlay(base, { token: tokenB, session: s2, score: 50, duration: 5 });
+    const r2 = await submitPlay(base, { token: tokenB, session: s2, score: 50, duration: 10 });
     assert.equal(r2.body.newCoupons.length, 0);
     assert.equal(r2.body.campaigns[0].completed, true); // still completes, just no stock left
 
@@ -185,11 +192,11 @@ test('integration: per_player_limit blocks a second coupon for the same player',
     const { token } = await registerPlayer(base);
 
     const s1 = await createSession(base);
-    const r1 = await submitPlay(base, { token, session: s1, score: 50, duration: 5 });
+    const r1 = await submitPlay(base, { token, session: s1, score: 50, duration: 10 });
     assert.equal(r1.body.newCoupons.length, 1);
 
     const s2 = await createSession(base);
-    const r2 = await submitPlay(base, { token, session: s2, score: 50, duration: 5 });
+    const r2 = await submitPlay(base, { token, session: s2, score: 50, duration: 10 });
     assert.equal(r2.body.newCoupons.length, 0); // already has a coupon; limit is 1
   });
 });
@@ -202,7 +209,7 @@ test('integration: a campaign outside its live window does not count', async () 
     });
     const { token } = await registerPlayer(base);
     const session = await createSession(base);
-    const { body } = await submitPlay(base, { token, session, score: 50, duration: 5 });
+    const { body } = await submitPlay(base, { token, session, score: 50, duration: 10 });
     assert.deepEqual(body.campaigns, []);
     assert.deepEqual(body.newCoupons, []);
   });
@@ -218,13 +225,13 @@ test('integration: a collective campaign crossing its target pays out every part
 
     // A plays first, contributing 60 (not enough alone).
     const sA1 = await createSession(base);
-    const rA1 = await submitPlay(base, { token: tokenA, session: sA1, score: 60, duration: 5 });
+    const rA1 = await submitPlay(base, { token: tokenA, session: sA1, score: 60, duration: 10 });
     assert.equal(rA1.body.newCoupons.length, 0);
     assert.equal(rA1.body.campaigns[0].completed, false);
 
     // B plays and crosses the target (60 + 50 = 110 >= 100): both A and B should get a coupon.
     const sB1 = await createSession(base);
-    const rB1 = await submitPlay(base, { token: tokenB, session: sB1, score: 50, duration: 5 });
+    const rB1 = await submitPlay(base, { token: tokenB, session: sB1, score: 50, duration: 10 });
     assert.equal(rB1.body.campaigns[0].completed, true);
     assert.equal(rB1.body.newCoupons.length, 1); // B's own coupon from this response
 
@@ -243,7 +250,7 @@ test('integration: GET /api/players/me reports campaigns, coupons and a masked p
     await insertActiveCampaign(pool, { target: 10 });
     const { token } = await registerPlayer(base, { name: 'MARIA', phone: '47998887766' });
     const session = await createSession(base);
-    await submitPlay(base, { token, session, score: 50, duration: 5 });
+    await submitPlay(base, { token, session, score: 50, duration: 10 });
 
     const res = await fetch(`${base}/api/players/me`, { headers: { 'X-Player-Token': token } });
     assert.equal(res.status, 200);
@@ -277,7 +284,7 @@ test('integration: caixa is blocked from admin-only routes but can query and red
     const campaign = await insertActiveCampaign(pool, { target: 10 });
     const { token } = await registerPlayer(base);
     const session = await createSession(base);
-    const { body: playBody } = await submitPlay(base, { token, session, score: 50, duration: 5 });
+    const { body: playBody } = await submitPlay(base, { token, session, score: 50, duration: 10 });
     const code = playBody.newCoupons[0].code;
 
     const password = await insertAdmin(pool, { email: 'caixa@teste.com', role: 'caixa' });

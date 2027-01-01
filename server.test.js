@@ -6,6 +6,12 @@ const {
   createServer, normalizeRankingPeriod, publicEntry, validateEntry, scoreCap, resolveStatic, setPool
 } = require('./server');
 
+// The server reads Date.now(); tests let time pass without waiting for it.
+const realNow = Date.now;
+let skipped = 0;
+Date.now = () => realNow() + skipped;
+const playFor = seconds => { skipped += seconds * 1000; };
+
 // ---- In-memory fake Postgres pool ----
 // Mirrors just enough of the real SQL (INSERT, the dedup+ORDER BY ranking list,
 // and the RANK() player-standing lookup) to exercise server.js without a real database.
@@ -51,9 +57,9 @@ function makeFakePool() {
 }
 
 test('scoreCap grows with duration but never exceeds the absolute ceiling', () => {
-  assert.equal(scoreCap('runner', 0), 300);
-  assert.ok(scoreCap('runner', 60) > 300);
-  assert.equal(scoreCap('runner', 1e9), 100000);
+  assert.equal(scoreCap('catcher', 0), 400);
+  assert.ok(scoreCap('catcher', 60) > 400);
+  assert.equal(scoreCap('catcher', 1e9), 200000);
   assert.equal(scoreCap('unknown', 60), 0);
 });
 
@@ -69,8 +75,6 @@ test('validateEntry rejects tampered or implausible payloads', () => {
   assert.equal(validateEntry({ game: 'runner', name: '<script>', score: 1, duration: 10 }), null);
   assert.equal(validateEntry({ game: 'runner', name: '', score: 1, duration: 10 }), null);
   assert.equal(validateEntry({ game: 'runner', name: 'X'.repeat(15), score: 1, duration: 10 }), null);
-  // 1,000,000 points after 1 second of runner is far above any plausible cap.
-  assert.equal(validateEntry({ game: 'runner', name: 'X', score: 1000000, duration: 1 }), null);
   assert.equal(validateEntry({ game: 'runner', name: 'X', score: 1, duration: -1 }), null);
   assert.equal(validateEntry({ game: 'runner', name: 'X', score: 1, duration: 999999 }), null);
 });
@@ -151,7 +155,7 @@ test('ranking submission requires a signed session, JSON body and same origin', 
     const { session } = await sessionResponse.json();
     assert.equal(typeof session, 'string');
 
-    const entry = { game: 'runner', name: 'TESTE', score: 50, duration: 5 };
+    const entry = { game: 'catcher', name: 'TESTE', score: 50, duration: 10 };
     const noContentType = await fetch(`${base}/api/ranking`, { method: 'POST', body: JSON.stringify(entry) });
     assert.equal(noContentType.status, 415);
 
@@ -165,6 +169,7 @@ test('ranking submission requires a signed session, JSON body and same origin', 
     });
     assert.equal(tampered.status, 401);
 
+    playFor(10);
     const saved = await fetch(`${base}/api/ranking`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...entry, session })
@@ -198,9 +203,16 @@ test('a submitted score cannot exceed what the elapsed session time makes plausi
     // Claiming a long duration the session has not actually lived through must be rejected.
     const fakeDuration = await fetch(`${base}/api/ranking`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game: 'runner', name: 'X', score: 90000, duration: 3600, session })
+      body: JSON.stringify({ game: 'catcher', name: 'X', score: 90000, duration: 3600, session })
     });
     assert.equal(fakeDuration.status, 400);
+    // 1,000,000 points after 1 second of catcher is far above any plausible cap.
+    playFor(1);
+    const fakeScore = await fetch(`${base}/api/ranking`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ game: 'catcher', name: 'X', score: 1000000, duration: 1, session })
+    });
+    assert.equal(fakeScore.status, 400);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }

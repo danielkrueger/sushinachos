@@ -7,12 +7,17 @@
 // ============================================================
 
 window.ChefJohnRanking = (() => {
-    async function createSession() {
+    // A sessão vale para este jogo e, com cadastro neste aparelho, só para ele. Devolve { token, seed }, em que a semente
+    // só vem na corrida; { reload: true } se a página está desatualizada; ou null sem servidor.
+    async function createSession(game) {
         try {
-            const res = await fetch('api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
-            if (!res.ok) return null;
+            const headers = { 'Content-Type': 'application/json' };
+            const token = window.ChefJohnCampaigns && window.ChefJohnCampaigns.getToken();
+            if (token) headers['X-Player-Token'] = token;
+            const res = await fetch('api/session', { method: 'POST', headers, body: JSON.stringify({ game, rules: game === 'runner' ? RunnerRules.VERSION : undefined }) });
             const data = await res.json();
-            return typeof data.session === 'string' ? data.session : null;
+            if (res.status === 409 && data.code === 'reload') return { reload: true };
+            return res.ok && typeof data.session === 'string' ? { token: data.session, seed: data.seed } : null;
         } catch (e) {
             return null;
         }

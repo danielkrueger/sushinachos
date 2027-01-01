@@ -162,10 +162,12 @@ export async function createStage({ host, quality, onLost }) {
 
         for (const o of Object.values(objects)) o.begin();
         for (const o of rules.objects) {
-            if (o.taken || o.z > shared.uFar.value) continue;
+            // A pista inteira anda junto com a distância; só o obstáculo da batida já está no lugar certo.
+            const z = o.hit ? o.z : o.z + rules.behind;
+            if (o.taken || z > shared.uFar.value) continue;
             // O portal sobe depois de vencido, para não tapar a câmera que vem atrás.
-            const coin = o.kind === 'coin', pepper = o.kind === 'pepper', lift = o.kind === 'arch' && !o.hit && o.z < 0 ? o.z * o.z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + o.z * 0.12 : pepper ? Math.sin(time * 2.6) * 0.7 : 0);
-            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : pepper ? 1.15 + Math.sin(time * 4) * 0.1 : lift, -o.z), spin, pepper ? big : one));
+            const coin = o.kind === 'coin', pepper = o.kind === 'pepper', lift = o.kind === 'arch' && !o.hit && z < 0 ? z * z * 0.9 : 0; spin.setFromAxisAngle(up, coin ? time * 3.4 + z * 0.12 : pepper ? Math.sin(time * 2.6) * 0.7 : 0);
+            objects[o.kind].put(matrix.compose(place.set((o.lane - 1) * LANE * side, coin ? 1.05 : pepper ? 1.15 + Math.sin(time * 4) * 0.1 : lift, -z), spin, pepper ? big : one));
         }
         for (const o of Object.values(objects)) o.end();
     }
@@ -263,7 +265,7 @@ export async function createStage({ host, quality, onLost }) {
     await breathe();
     setMood(mood); applyQuality(level); resize(host.clientWidth || 2, host.clientHeight || 2);
     // Compila tudo antes de abrir, para o primeiro obstáculo não engasgar.
-    rules = new RunnerRules(1, 1, () => {}); rules.intro = true;
+    rules = new RunnerRules(1, 1, () => {}); rules.intro = true; rules.behind = 0;
     placeWorld(true); animate(0.016); finishes.forEach(f => { f.visible = true; }); street.visible = true; rain.mesh.visible = true;
     for (const o of Object.values(objects)) { o.begin(); o.put(matrix.makeTranslation(0, -60, -20)); o.end(); }
     effects.update(0.016, 1, 0, 0, true); paint(0.016);
@@ -282,16 +284,18 @@ export async function createStage({ host, quality, onLost }) {
 
 // Uma partida: as regras de RunnerRules com o desenho do cenário. Interface igual à das classes de js/pizza-*.js.
 class Runner3D extends RunnerRules {
-    constructor(stage, w, h, done) { super(w, h, done); this.stage3d = stage; this.elapsed = 0; this.intro = true; stage.resize(w, h); }
-    update(dt) { this.intro = false; this.elapsed += dt; super.update(dt); }
+    // `view` é esta mesma corrida vista entre dois passos das regras: só distância, faixa e altura mudam.
+    constructor(stage, w, h, done) { super(w, h, done); this.stage3d = stage; this.elapsed = 0; this.intro = true; this.view = Object.create(this); stage.resize(w, h); }
+    advance(dt) { this.intro = false; this.elapsed += dt; super.advance(dt); }
     // Abertura: o mascote de frente, atrás do tutorial, sem a partida andar.
     preview(dt) { this.elapsed += dt; this.render(); }
     render() {
         const dt = this.elapsed; this.elapsed = 0;
-        try { this.stage3d.draw(this, dt); } catch (error) { console.error('Falha ao desenhar a corrida 3D:', error); this.stage3d.lost(); }
+        Object.assign(this.view, this.drawn()); this.view.behind = this.distance - this.view.distance;
+        try { this.stage3d.draw(this.view, dt); } catch (error) { console.error('Falha ao desenhar a corrida 3D:', error); this.stage3d.lost(); }
     }
     // Como o aparelho se saiu, para as estatísticas de fim de partida.
-    detail() { return this.tally?.report(); }
+    detail() { return this.view.tally?.report(); }
     resize(w, h) { super.resize(w, h); this.stage3d.resize(w, h); }
     onCoin() {
         const o = this.objects.find(c => c.kind === 'coin' && c.checked && !c.taken && Math.abs(c.lane - this.lane) < 0.42);

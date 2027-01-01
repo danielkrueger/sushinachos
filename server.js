@@ -12,10 +12,12 @@ const playersLib = require('./lib/players');
 const adminAuth = require('./lib/admin-auth');
 const couponsLib = require('./lib/coupons');
 const campaignInput = require('./lib/campaign-input');
+const runnerReplay = require('./lib/runner-replay');
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT = __dirname;
 const MAX_BODY = 4096;
+const MAX_PLAY_BODY = 256 * 1024; // the moves of a three hour run take about 50 KB
 const ADMIN_MAX_BODY = 32 * 1024;
 const CONSENT_VERSION = '2026-09-v1';
 
@@ -233,13 +235,22 @@ function signSession(payload) {
   return encoded + '.' + signature;
 }
 
-function createSession(ip) {
-  const now = Date.now();
+// The session belongs to one game and, when the browser sends a registration, to that player.
+// Without a player (guest) it can still be used by who registers right after the play.
+// The `now` argument is the arrival of the request: the play may already be running in the browser.
+// A run only starts once the browser has the seed, which decides its whole track.
+function createSession(ip, game, playerId, now) {
   pruneSessions(now);
   const id = crypto.randomBytes(16).toString('hex');
   const expiresAt = now + SESSION_TTL_MS;
-  SESSIONS.set(id, { ip, startedAt: now, expiresAt, state: 'open' });
-  return signSession({ id, iat: now, exp: expiresAt });
+  const seed = game === 'runner' ? crypto.randomInt(2 ** 32) : undefined;
+  SESSIONS.set(id, { ip, game, playerId, seed, startedAt: now, expiresAt, state: 'open' });
+  return { session: signSession({ id, iat: now, exp: expiresAt }), seed };
+}
+
+// The browser runs other rules than the server: what it sends cannot be replayed.
+function askReload(res) {
+  return json(res, 409, { error: 'O jogo foi atualizado. Recarregue a página para suas corridas valerem.', code: 'reload' });
 }
 
 function openSession(token, ip) {
@@ -461,10 +472,30 @@ async function loadCouponDetail(code) {
 
 // ---- Play registration + campaign progress/coupon transaction ----
 
-async function registerPlay({ player, game, score, duration, deliveries }) {
+// Plays of one registration share its time: each one takes `duration` seconds out of what is free
+// between the start of its session and now. Plays in a row, or one paused while another is played,
+// always fit; two plays filling the same minute do not. The caller owns the transaction.
+// NO KEY UPDATE: a collective campaign may be issuing this player a coupon in another transaction,
+// and the foreign key check must not wait for us while we wait for the campaign.
+const OVERLAP_TOLERANCE_MS = 5000; // late network; never adds up, since played_until advances in full
+async function takePlayTime(client, playerId, startedAt, now, duration) {
+  const found = await client.query(
+    'SELECT played_until FROM players WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE', [playerId]);
+  if (!found.rows.length) throw Object.assign(new Error('cadastro não encontrado'), { status: 401 });
+  const taken = found.rows[0].played_until;
+  const from = Math.max(startedAt, taken ? new Date(taken).getTime() : 0);
+  const until = from + duration * 1000;
+  if (until > now + OVERLAP_TOLERANCE_MS) {
+    throw Object.assign(new Error('já há outra partida deste cadastro nesse mesmo horário'), { status: 409 });
+  }
+  await client.query('UPDATE players SET played_until = $1 WHERE id = $2', [new Date(until), playerId]);
+}
+
+async function registerPlay({ player, game, score, duration, deliveries, startedAt, now: receivedAt }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (player) await takePlayTime(client, player.id, startedAt, receivedAt, duration);
     const playResult = await client.query(
       `INSERT INTO plays (game, player_name, score, duration_seconds, player_id, deliveries)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -497,6 +528,14 @@ async function registerPlay({ player, game, score, duration, deliveries }) {
         );
         const priorValues = priorRes.rows.map(r => Number(r.value));
         const progressBefore = campaignsLib.aggregateProgress(priorValues, locked.aggregation);
+
+        if (campaignsLib.tooShort(locked, play)) {
+          campaignsOut.push({
+            id: locked.id, title: locked.title, progressBefore, progress: progressBefore, target: locked.target,
+            completed: progressBefore >= locked.target, minSeconds: campaignsLib.MIN_PLAY_SECONDS
+          });
+          continue;
+        }
 
         await client.query(
           'INSERT INTO campaign_entries (campaign_id, player_id, play_id, value) VALUES ($1, $2, $3, $4)',
@@ -610,12 +649,16 @@ async function handleCreatePlayer(req, res) {
   return json(res, 201, { token, player: { name, phoneMasked: playersLib.maskPhone(phone) } });
 }
 
+// Player id signed in the token, without checking that the registration still exists.
+function tokenPlayerId(req) {
+  const verified = playersLib.verifyPlayerToken(req.headers['x-player-token'], SESSION_SECRET);
+  return verified ? String(verified.pid) : null;
+}
+
 async function loadActivePlayer(req) {
-  const token = req.headers['x-player-token'];
-  if (typeof token !== 'string' || !token) return null;
-  const verified = playersLib.verifyPlayerToken(token, SESSION_SECRET);
-  if (!verified) return null;
-  const result = await pool.query('SELECT id, name, phone FROM players WHERE id = $1 AND deleted_at IS NULL', [verified.pid]);
+  const pid = tokenPlayerId(req);
+  if (!pid) return null;
+  const result = await pool.query('SELECT id, name, phone FROM players WHERE id = $1 AND deleted_at IS NULL', [pid]);
   return result.rows[0] || null;
 }
 
@@ -689,34 +732,53 @@ async function handlePlays(req, res) {
   const ip = clientIp(req);
   if (rateLimited(PLAYS_RATE, ip, 6)) return json(res, 429, { error: 'muitas tentativas' });
 
-  const body = await readBody(req, MAX_BODY);
-  const input = validation.validatePlayInput(body);
+  const body = await readBody(req, MAX_PLAY_BODY);
+  const isRun = body.game === 'runner';
+  if (isRun && body.rules !== runnerReplay.VERSION) return askReload(res);
+  // For a run, whatever score, duration and deliveries the browser sends are ignored.
+  const run = isRun ? runnerReplay.parseRun(body) : null;
+  const input = isRun ? run && { game: 'runner', duration: run.steps * runnerReplay.STEP } : validation.validatePlayInput(body);
   if (!input) return json(res, 400, { error: 'partida inválida' });
 
   const session = openSession(body.session, ip);
   if (!session) return json(res, 401, { error: 'sessão inválida ou expirada' });
 
-  const elapsed = (Date.now() - session.startedAt) / 1000;
-  const grace = 15;
-  if (input.duration > elapsed + grace) return json(res, 400, { error: 'duração inválida' });
-  if (input.score > scoreCap(input.game, Math.min(input.duration, elapsed + grace))) {
-    return json(res, 400, { error: 'pontuação inválida' });
-  }
+  // A session without a game comes from an old tab, which has no seed for a run either.
+  if (session.game ? session.game !== input.game : isRun) return json(res, 400, { error: 'a sessão é de outro jogo' });
 
-  let player = null;
-  const tokenHeader = req.headers['x-player-token'];
-  if (typeof tokenHeader === 'string' && tokenHeader) {
-    const verified = playersLib.verifyPlayerToken(tokenHeader, SESSION_SECRET);
-    if (verified) {
-      const found = await pool.query('SELECT id, name FROM players WHERE id = $1 AND deleted_at IS NULL', [verified.pid]);
-      if (found.rows.length) player = found.rows[0];
-    }
-  }
+  const now = Date.now();
+  const problem = validation.playProblem(input, (now - session.startedAt) / 1000);
+  if (problem) return json(res, 400, { error: problem });
 
+  // Taken before the first await: simultaneous submissions cannot both use the session.
+  // Every refusal below gives it back, so the play can still be recorded.
   session.state = 'pending';
+  let player = null;
   let outcome;
   try {
-    outcome = await registerPlay({ player, game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries });
+    if (req.headers['x-player-token']) {
+      player = await loadActivePlayer(req);
+      // The browser drops the registration, keeps the play and offers to register again.
+      if (!player) {
+        session.state = 'open';
+        if (session.playerId && session.playerId === tokenPlayerId(req)) session.playerId = null; // its owner is gone
+        return json(res, 401, { error: 'cadastro não encontrado, cadastre-se de novo', code: 'player' });
+      }
+    }
+    if (session.playerId && (!player || session.playerId !== String(player.id))) {
+      session.state = 'open';
+      return json(res, 403, { error: 'a partida é de outro cadastro' });
+    }
+    if (isRun) {
+      const result = await runnerReplay.replay(session.seed, run);
+      input.score = result.score;
+      input.deliveries = result.deliveries;
+      input.duration = Math.round(result.steps * runnerReplay.STEP * 10) / 10;
+    }
+    outcome = await registerPlay({
+      player, game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries ?? null,
+      startedAt: session.startedAt, now
+    });
   } catch (e) {
     session.state = 'open';
     throw e;
@@ -733,7 +795,7 @@ async function handlePlays(req, res) {
   }
 
   return json(res, 201, {
-    play: { game: input.game, score: input.score, duration: input.duration },
+    play: { game: input.game, score: input.score, duration: input.duration, deliveries: input.deliveries },
     registered: Boolean(player),
     campaigns: outcome.campaigns,
     newCoupons: outcome.newCoupons,
@@ -1210,7 +1272,15 @@ async function handleApi(req, res, pathname, query) {
     if (!sameOrigin(req)) return json(res, 403, { error: 'origem não permitida' });
     const ip = clientIp(req);
     if (rateLimited(SESSION_RATE, ip, 10)) return json(res, 429, { error: 'muitas tentativas' });
-    return json(res, 201, { session: createSession(ip) });
+    const now = Date.now();
+    const body = await readBody(req);
+    // Tabs opened before this version do not send the game.
+    const game = body.game === undefined ? null : body.game;
+    if (game !== null && !GAMES.has(game)) return json(res, 400, { error: 'jogo inválido' });
+    // Before the run, so that nobody plays one that cannot be recorded. Tabs that do not say their
+    // rules are older than this check and get the same answer when they submit.
+    if (game === 'runner' && body.rules !== undefined && body.rules !== runnerReplay.VERSION) return askReload(res);
+    return json(res, 201, createSession(ip, game, tokenPlayerId(req), now));
   }
 
   if (pathname === '/api/ranking') {
@@ -1234,14 +1304,15 @@ async function handleApi(req, res, pathname, query) {
     const body = await readBody(req);
     const entry = validateEntry(body);
     if (!entry) return json(res, 400, { error: 'pontuação inválida' });
+    // This old route only has the score the browser says; runs are replayed by /api/plays.
+    if (entry.game === 'runner') return askReload(res);
     const session = openSession(body.session, ip);
     if (!session) return json(res, 401, { error: 'sessão inválida ou expirada' });
     if (rateLimited(RATE, ip, 5)) return json(res, 429, { error: 'muitas tentativas' });
 
-    const elapsed = (Date.now() - session.startedAt) / 1000;
-    const grace = 15;
-    if (entry.duration > elapsed + grace) return json(res, 400, { error: 'duração inválida' });
-    if (entry.score > scoreCap(entry.game, Math.min(entry.duration, elapsed + grace))) return json(res, 400, { error: 'pontuação inválida' });
+    if (session.game && session.game !== entry.game) return json(res, 400, { error: 'a sessão é de outro jogo' });
+    const problem = validation.playProblem(entry, (Date.now() - session.startedAt) / 1000);
+    if (problem) return json(res, 400, { error: problem });
 
     session.state = 'pending';
     let saved;
@@ -1326,7 +1397,7 @@ function createServer() {
 }
 
 async function migrate() {
-  const migrations = ['001_ranking.up.sql', '002_campaigns.up.sql'];
+  const migrations = ['001_ranking.up.sql', '002_campaigns.up.sql', '003_played_until.up.sql'];
   for (const migration of migrations) {
     const sql = fs.readFileSync(path.join(ROOT, 'migrations', migration), 'utf8');
     await pool.query(sql);

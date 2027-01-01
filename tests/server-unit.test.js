@@ -245,12 +245,14 @@ test('normalizeCouponCode accepts lowercase, missing hyphens and stray spaces', 
 
 // ---- lib/validation ----
 
-test('validatePlayInput enforces the deliveries cap based on duration and game', () => {
-  assert.ok(validation.validatePlayInput({ game: 'runner', score: 100, duration: 90, deliveries: 3 }));
-  assert.equal(validation.validatePlayInput({ game: 'runner', score: 100, duration: 10, deliveries: 3 }), null);
-  assert.equal(validation.validatePlayInput({ game: 'catcher', score: 100, duration: 90, deliveries: 1 }), null);
-  const noDeliveries = validation.validatePlayInput({ game: 'catcher', score: 100, duration: 10 });
-  assert.equal(noDeliveries.deliveries, null);
+test('the score the browser says is only considered in catcher and ninja', () => {
+  const play = { score: 100, duration: 10 };
+  assert.equal(validation.validatePlayInput({ ...play, game: 'runner', deliveries: 1 }), null);
+  const input = validation.validatePlayInput({ ...play, game: 'catcher', deliveries: 1 });
+  assert.deepEqual(input, { game: 'catcher', score: 100, duration: 10 });
+  assert.equal(validation.playProblem(input, 10), null);
+  assert.equal(validation.playProblem(input, 7), 'duração inválida');
+  assert.equal(validation.playProblem({ ...input, score: 1001 }, 10), 'pontuação inválida');
 });
 
 test('normalizePlayerName mirrors the ranking name rule', () => {

@@ -20,11 +20,11 @@ test('a mood test run never becomes points, a record or a submitted play',()=>{
  const body=main.match(/function handleGameOver\(score\) \{[\s\S]*?\r?\n    \}/)[0];
  const run=testStage=>{
   const sent=[],el=()=>({style:{},classList:{remove(){}},focus(){}});
-  const s={testStage,finished:false,isPaused:false,window:{},currentGameType:'runner',currentGame:{deliveries:1},bestScores:{runner:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
+  const s={testStage,finished:false,isPaused:false,window:{},currentGameType:'runner',currentGame:{report:()=>({rules:1,steps:360,actions:''})},bestScores:{runner:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
    cancelAnimationFrame(){},track(){},endStats(){},saveData(){},updatePointsDisplay(){},performance:{now:()=>0},document:{getElementById:el},handlePostGamePlayerFlow:n=>sent.push(n)};
   vm.createContext(s);vm.runInContext(body+';handleGameOver(300)',s);
-  return [s.totalPoints,s.bestScores.runner,s.pendingRanking?.score??null,sent[0]];
+  return [s.totalPoints,s.bestScores.runner,s.pendingRanking&&JSON.parse(JSON.stringify(s.pendingRanking)),sent[0]];
  };
  assert.deepEqual(run(2),[10,5,null,0]);
- assert.deepEqual(run(null),[310,300,300,300]);
+ assert.deepEqual(run(null),[310,300,{duration:3,play:{game:'runner',rules:1,steps:360,actions:''}},300]);
 });

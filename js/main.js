@@ -15,10 +15,13 @@ const ChefJohnGames = (() => {
     let bestScores = {};
 
     // ---- Ranking / telemetry state ----
-    let apiSession = null;       // signed one-use session token from POST /api/session
+    let apiSession = null;       // { opened: Promise, data, readyAt } of this play: one-use session from POST /api/session
+    let waitingSeed = false;     // the run is on stage but waits for the seed drawn by the server
+    let needsReload = false;     // the server already runs a newer version of the run
+    const SEED_WAIT = 4000;      // ms; after that the run starts anyway, without being recorded
     let playElapsed = 0;         // seconds of actual gameplay (paused/tutorial time excluded)
     let lastPlayerName = '';     // remembered ranking name, own localStorage key
-    let pendingRanking = null;   // { game, score, duration, deliveries } captured at game over
+    let pendingRanking = null;   // { duration, play } captured at game over; play is what the server receives
     let rankingGame = 'catcher';
     let rankingPeriod = 'all';
     let quitTracked = false;       // game_quit is sent at most once per play
@@ -317,6 +320,7 @@ const ChefJohnGames = (() => {
         document.getElementById('retry-btn').addEventListener('click', retryGame);
         document.getElementById('menu-btn').addEventListener('click', quitToMenu);
         document.getElementById('tutorial-start-btn').addEventListener('click', () => {
+            if (needsReload) { location.reload(); return; }
             if (!currentGame) {
                 // A corrida não abriu (showRunnerProblem): tenta de novo ou volta ao menu.
                 if (currentGameType === 'runner') { if (window.SushinachosRun3D?.supported()) prepareRunner(); else quitToMenu(); }
@@ -464,6 +468,7 @@ const ChefJohnGames = (() => {
         if (window.ChefJohnAudio) window.ChefJohnAudio.unlock();
         currentGameType = gameType;
         tutorial = true;
+        needsReload = false;
         track('game_start', { game: gameType });
         showScreen('game');
         screens.game.dataset.game = gameType;
@@ -519,6 +524,19 @@ const ChefJohnGames = (() => {
         document.getElementById('tutorial-start-btn').textContent = supported ? 'Tentar de novo' : 'Voltar ao menu';
     }
 
+    // Página aberta antes de uma mudança nas regras: o servidor não conseguiria conferir a corrida.
+    function showReload() {
+        needsReload = tutorial = isPaused = true;
+        cancelAnimationFrame(animationFrameId);
+        if (currentGame) currentGame.destroy();
+        currentGame = null;
+        document.getElementById('tutorial-title').textContent = 'Jogo atualizado';
+        document.getElementById('tutorial-text').textContent = 'Saiu uma versão nova da corrida. Recarregue a página para suas corridas valerem.';
+        setStartButton(false);
+        document.getElementById('tutorial-start-btn').textContent = 'Recarregar';
+        document.getElementById('tutorial-overlay').classList.remove('hidden');
+    }
+
     // O navegador tirou o WebGL ou o desenho falhou. No fim de jogo não há o que fazer: a próxima partida monta outro cenário.
     function dropStage3d() {
         const old = currentGame;
@@ -564,17 +582,24 @@ const ChefJohnGames = (() => {
         trackedDeliveryStage = -1;
         apiSession = null;
         if (window.ChefJohnRanking) {
-            window.ChefJohnRanking.createSession().then(token => { apiSession = token; });
+            const session = { readyAt: 0, data: null, settled: false };
+            session.opened = window.ChefJohnRanking.createSession(currentGameType).then(data => {
+                if (session.settled) return null; // chegou tarde: a corrida já começou com outra semente
+                session.settled = true;
+                session.readyAt = performance.now();
+                return session.data = data;
+            });
+            apiSession = session;
         }
         const running = currentGameType === 'runner';
+        waitingSeed = running && Boolean(apiSession);
         screens.game.classList.toggle('is-3d', running);
         resizeCanvas();
         const size = getCanvasLogicalSize();
         const Game = { catcher: PizzaCatcherGame, ninja: PizzaNinjaGame }[currentGameType];
         currentGame = running ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
-        currentGame.start();
-        if (testStage !== null && running) currentGame.stage = testStage;
-        if (testArrival && running) currentGame.distance = currentGame.stageLength() - 120;
+        if (running) plantRun();
+        else currentGame.start();
         hasMusic = running;
         musicMoment = '';
         musicPace = 'normal';
@@ -589,8 +614,28 @@ const ChefJohnGames = (() => {
         else if (currentGame?.preview) animationFrameId = requestAnimationFrame(previewLoop);
     }
 
+    // Sem semente do servidor, a corrida sorteia a dela e não pode ser registrada.
+    function plantRun(seed) {
+        currentGame.start(seed);
+        if (testStage !== null) currentGame.stage = testStage;
+        if (testArrival) currentGame.distance = currentGame.stageLength() - 120;
+    }
+
+    // Segura a corrida na abertura até a semente chegar; true quando ela pode começar.
+    function seedArrived(timestamp) {
+        const session = apiSession;
+        session.limit ??= timestamp + SEED_WAIT;
+        if (!session.settled && timestamp < session.limit) return false;
+        session.settled = true;
+        waitingSeed = false;
+        if (session.data?.reload) { showReload(); return false; }
+        plantRun(session.data?.seed);
+        return true;
+    }
+
     function previewLoop(timestamp) {
         if (!tutorial || !currentGame?.preview) return;
+        if (apiSession?.data?.reload) { showReload(); return; }
         animationFrameId = requestAnimationFrame(previewLoop);
         currentGame.preview(Math.max(0, Math.min((timestamp - lastTime) / 1000, 0.05)));
         lastTime = timestamp;
@@ -601,9 +646,15 @@ const ChefJohnGames = (() => {
 
         const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
         lastTime = timestamp;
+        if (waitingSeed && !seedArrived(timestamp)) {
+            if (currentGame) currentGame.preview(dt);
+            if (currentGame) animationFrameId = requestAnimationFrame(gameLoop);
+            return;
+        }
         playElapsed += dt;
 
-        currentGame.update(dt);
+        if (currentGame.advance) currentGame.advance(dt); // a corrida anda em passos fixos
+        else currentGame.update(dt);
         if (hasMusic) followMusic();
         const delivering=currentGame.state==='delivery';
         document.getElementById('delivery-overlay').classList.toggle('hidden',!delivering);
@@ -691,9 +742,9 @@ const ChefJohnGames = (() => {
         cancelAnimationFrame(animationFrameId);
         const duration = Math.round(playElapsed * 10) / 10;
         track('game_over', endStats(score));
-        const deliveries = currentGameType === 'runner' && currentGame ? currentGame.deliveries : undefined;
         const counts = testStage === null || currentGameType !== 'runner';
-        pendingRanking = counts ? { game: currentGameType, score, duration, deliveries } : null;
+        const proof = currentGameType === 'runner' ? currentGame.report() : { score, duration };
+        pendingRanking = counts ? { duration, play: { game: currentGameType, ...proof } } : null;
 
         // Best score
         const prevBest = bestScores[currentGameType] || 0;
@@ -831,6 +882,7 @@ const ChefJohnGames = (() => {
         if (currentGame && currentGame.destroy) currentGame.destroy();
         currentGame = null;
         currentGameType = null;
+        apiSession = null;
         hasMusic = false;
         if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(false);
         tutorial = false;
@@ -1196,15 +1248,29 @@ const ChefJohnGames = (() => {
     }
 
     async function submitRegisteredPlay() {
-        if (!pendingRanking) return;
+        const pending = pendingRanking, session = apiSession;
+        if (!pending) return;
         const status = document.getElementById('gameover-status');
         status.classList.remove('hidden');
         status.textContent = 'Registrando sua pontuação…';
-        const { game, score, duration, deliveries } = pendingRanking;
-        const result = await window.ChefJohnCampaigns.submitPlay(apiSession, game, score, duration, deliveries);
-        apiSession = null; // the one-time session was spent (or already invalid) either way
+        apiSession = null; // one use; a new play may open its own session while this one is being sent
+        const token = session && (await session.opened)?.token;
+        if (!token) {
+            if (pendingRanking === pending) status.textContent = 'Não foi possível registrar sua pontuação agora.';
+            return;
+        }
+        // O servidor mede a partida desde a abertura da sessão. Se a rede atrasou a abertura, espera o
+        // tempo que falta, para uma partida de verdade nunca parecer mais longa que a sessão.
+        const early = pending.duration * 1000 - (performance.now() - session.readyAt);
+        if (early > 0) await new Promise(resolve => setTimeout(resolve, early));
+        const result = await window.ChefJohnCampaigns.submitPlay(token, pending.play);
         if (!result.ok) {
+            if (pendingRanking !== pending) return; // já começou outra partida
             status.textContent = result.error || 'Não foi possível registrar sua pontuação agora.';
+            if (result.noPlayer) { // a partida continua valendo para quem se cadastrar de novo
+                apiSession = session;
+                document.getElementById('register-invite').classList.remove('hidden');
+            }
             return;
         }
         status.classList.add('hidden');
@@ -1241,7 +1307,9 @@ const ChefJohnGames = (() => {
             bar.appendChild(fill);
             const numbers = document.createElement('div');
             numbers.className = 'campaign-progress-numbers';
-            numbers.textContent = `${c.progressBefore.toLocaleString('pt-BR')} → ${c.progress.toLocaleString('pt-BR')} / ${c.target.toLocaleString('pt-BR')}` + (c.completed ? ' ✅' : '');
+            numbers.textContent = c.minSeconds
+                ? `Esta partida foi curta demais: jogue pelo menos ${c.minSeconds} segundos para contar.`
+                : `${c.progressBefore.toLocaleString('pt-BR')} → ${c.progress.toLocaleString('pt-BR')} / ${c.target.toLocaleString('pt-BR')}` + (c.completed ? ' ✅' : '');
             row.appendChild(label);
             row.appendChild(bar);
             row.appendChild(numbers);
