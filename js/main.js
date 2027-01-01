@@ -26,6 +26,7 @@ const ChefJohnGames = (() => {
 
     // ---- Corrida 3D (window.SushinachosRun3D, js/3d/boot.js) ----
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas; null = corrida 2D
+    const testStage = testStageFrom(location); // teste de clima: etapa em que a corrida começa, ou null
     let hasMusic = false;          // a partida atual (corrida 3D) tem música
     let musicMoment = '', musicPace = 'normal';
     let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
@@ -153,7 +154,15 @@ const ChefJohnGames = (() => {
 
         refreshCampaigns();
         // Atalho direto para a corrida: /?3d=1
-        if (new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
+        if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
+    }
+
+    // /?clima=1 a 4 abre a corrida direto naquele clima, sem valer pontos. Só no servidor de desenvolvimento,
+    // reconhecido pelo endereço local; no site publicado o parâmetro é ignorado.
+    function testStageFrom({ hostname, search }) {
+        const local = /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(hostname);
+        const mood = new URLSearchParams(search).get('clima');
+        return local && /^[1-4]$/.test(mood) ? mood - 1 : null;
     }
 
     // ============================================================
@@ -525,6 +534,7 @@ const ChefJohnGames = (() => {
         const Game = { catcher: PizzaCatcherGame, runner: PizzaRunnerGame, ninja: PizzaNinjaGame }[currentGameType];
         currentGame = in3d ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
         currentGame.start();
+        if (testStage !== null && currentGameType === 'runner') currentGame.stage = testStage;
         hasMusic = Boolean(in3d);
         musicMoment = '';
         musicPace = 'normal';
@@ -645,15 +655,16 @@ const ChefJohnGames = (() => {
         const duration = Math.round(playElapsed * 10) / 10;
         track('game_over', playStats(score));
         const deliveries = currentGameType === 'runner' && currentGame ? currentGame.deliveries : undefined;
-        pendingRanking = { game: currentGameType, score, duration, deliveries };
+        const counts = testStage === null || currentGameType !== 'runner';
+        pendingRanking = counts ? { game: currentGameType, score, duration, deliveries } : null;
 
         // Best score
         const prevBest = bestScores[currentGameType] || 0;
-        const isNewBest = score > prevBest;
+        const isNewBest = counts && score > prevBest;
         if (isNewBest) bestScores[currentGameType] = score;
 
         // Add points
-        totalPoints += score;
+        if (counts) totalPoints += score;
         saveData();
         updatePointsDisplay();
 
@@ -662,7 +673,9 @@ const ChefJohnGames = (() => {
             score.toLocaleString('pt-BR');
 
         const bestEl = document.getElementById('best-score-display');
-        if (isNewBest && score > 0) {
+        if (!counts) {
+            bestEl.textContent = 'Teste de clima: não vale pontos';
+        } else if (isNewBest && score > 0) {
             bestEl.textContent = '🏆 Novo recorde!';
         } else {
             bestEl.textContent = `Melhor: ${(bestScores[currentGameType] || 0).toLocaleString('pt-BR')}`;
@@ -676,7 +689,7 @@ const ChefJohnGames = (() => {
         document.getElementById('gameover-title').textContent =
             titles[Math.floor(Math.random() * titles.length)];
 
-        handlePostGamePlayerFlow(score);
+        handlePostGamePlayerFlow(counts ? score : 0);
         document.getElementById('gameover-overlay').classList.remove('hidden');
         gameOverAt = performance.now();
         document.getElementById('retry-btn').focus({ preventScroll: true });
