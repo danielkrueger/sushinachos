@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 
 // AudioContext de mentira: registra o que foi ligado, agendado e parado.
-function audio({fail=false,muted=null,active=true,search=''}={}){
+function audio({fail=false,muted=null,active=true}={}){
  let oscillators=0;const sources=[],gains=[],contexts=[],vibrations=[],store=new Map(muted===null?[]:[['sushinachosMuted',muted]]);
- const param=value=>({value,ramps:[],steps:[],setValueAtTime(v,t){this.steps.push([Math.round(v*1000)/1000,Math.round(t*100)/100]);},cancelScheduledValues(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(v,t){this.ramps.push([v,Math.round(t*100)/100]);this.value=v;}});
+ const param=value=>({value,ramps:[],setValueAtTime(){},cancelScheduledValues(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(v,t){this.ramps.push([v,Math.round(t*100)/100]);this.value=v;}});
  const node=extra=>({to:null,connect(n){this.to=n;return n;},disconnect(){this.to=null;},...extra});
  class Context{
   constructor(){this.state='running';this.currentTime=10;this.sampleRate=100;this.destination={};contexts.push(this);}
@@ -18,7 +18,7 @@ function audio({fail=false,muted=null,active=true,search=''}={}){
   suspend(){this.state='suspended';return Promise.resolve();}
   resume(){this.state='running';return Promise.resolve();}
  }
- const window={location:{search},AudioContext:Context,OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
+ const window={AudioContext:Context,OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
  vm.runInNewContext(fs.readFileSync('js/audio.js','utf8'),{window,console:{warn(){}},Math,Set,
   navigator:{userActivation:{hasBeenActive:active},vibrate:p=>vibrations.push(p)},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
   fetch:async url=>({ok:!fail,status:fail?404:200,arrayBuffer:async()=>url})});
@@ -44,11 +44,6 @@ test('turbo swaps to the faster take at the same point of the song, keeping the 
 test('the swap follows the song around its loop',async()=>{
  const a=await running();a.contexts[0].currentTime=10+95;a.api.turboMusic();
  assert.ok(Math.abs(a.music('corrida-turbo')[0].started[1]-(95.14-90)/1.15)<1e-6);
-});
-test('with ?turbo=tom the same track jumps two semitones up and back, without sliding',async()=>{
- const a=await running({search:'?turbo=tom'}),[race]=a.music('corrida');
- a.api.turboMusic();a.api.endTurboMusic(.1);
- assert.deepEqual(race.playbackRate.steps,[[1.122,10.14],[1,10.1]]);assert.deepEqual(race.playbackRate.ramps,[]);assert.equal(a.music('corrida').length,1);
 });
 test('arrival jingle plays once and the next stage restarts the track',async()=>{
  const a=await running();

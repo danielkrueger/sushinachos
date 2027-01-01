@@ -2,10 +2,7 @@
 // plus the recorded music of the 3D run (assets/audio).
 window.ChefJohnAudio = (() => {
     const MUSIC_VOLUME = 0.35;
-    // Música no turbo, em teste: 'compasso' acelera sem mudar o tom; 'tom' salta seco para um tom acima.
-    // Para comparar de ouvido, abra o jogo com ?turbo=tom.
-    const TURBO_STYLE = /[?&]turbo=tom\b/.test(window.location?.search) ? 'tom' : 'compasso';
-    const TURBO_SEMITONES = 2;
+    // No turbo a música acelera sem mudar o tom (playbackRate subiria o tom e soaria desafinado).
     // corrida-turbo.m4a é a corrida.m4a acelerada por este fator. Para mudar o fator ou a música, gere de novo:
     // ffmpeg -i corrida.m4a -af "rubberband=tempo=1.15:transients=crisp:pitchq=quality" -c:a aac -b:a 128k -movflags +faststart corrida-turbo.m4a
     const TURBO_TEMPO = 1.15;
@@ -218,18 +215,6 @@ window.ChefJohnAudio = (() => {
         race = null;
     }
 
-    function musicPitch(semitones, delay) {
-        if (!race) return;
-        const now = audioContext.currentTime, rate = race.source.playbackRate;
-        rate.cancelScheduledValues(now);
-        rate.setValueAtTime(2 ** (semitones / 12), now + delay);
-    }
-
-    function turboSound(on, delay) {
-        if (TURBO_STYLE === 'tom') musicPitch(on ? TURBO_SEMITONES : 0, delay);
-        else musicTempo(on ? TURBO_TEMPO : 1, delay);
-    }
-
     function playJingle(name) {
         if (!withMusic || !buffers[name] || !ensureContext()) return false;
         cut(jingle);
@@ -252,8 +237,7 @@ window.ChefJohnAudio = (() => {
         if (master) master.gain.value = active ? EFFECTS_OVER_MUSIC : EFFECTS_VOLUME;
         if (!active) return;
         // A versão do turbo vem por último, para não atrasar o começo da música.
-        const turbo = TURBO_STYLE === 'compasso' ? ['turbo'] : [];
-        Promise.all(['race', 'arrival', 'gameover'].map(load)).then(() => turbo.forEach(load));
+        Promise.all(['race', 'arrival', 'gameover'].map(load)).then(() => load('turbo'));
     }
 
     // Pausa pelo relógio do contexto: música, turbo e chegada voltam exatamente do mesmo ponto.
@@ -276,8 +260,8 @@ window.ChefJohnAudio = (() => {
     return {
         play, unlock, pause, setMuted, isMuted: () => muted,
         prepareMusic, startMusic, stopMusic,
-        turboMusic: () => turboSound(true, WHOOSH_PEAK),
-        endTurboMusic: delay => { whoosh(0.4); turboSound(false, delay); },
-        normalMusic: () => turboSound(false, 0)
+        turboMusic: () => musicTempo(TURBO_TEMPO, WHOOSH_PEAK),
+        endTurboMusic: delay => { whoosh(0.4); musicTempo(1, delay); },
+        normalMusic: () => musicTempo(1, 0)
     };
 })();
