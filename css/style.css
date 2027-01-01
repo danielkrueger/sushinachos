@@ -560,7 +560,7 @@ input,textarea,select{user-select:text;-webkit-user-select:text;touch-action:man
 
 .register-modal-intro{font-size:.85rem;color:#5d4437;margin-bottom:14px;line-height:1.5}
 .register-label{display:block;font-size:.78rem;font-weight:800;margin:10px 0 6px;color:#7a3413}
-#register-name-input,#register-phone-input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #f2b544;background:#fff6e0;color:#2b1a22;font:700 15px 'Nunito',sans-serif}
+#register-name-input,#register-phone-input,#register-code-input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #f2b544;background:#fff6e0;color:#2b1a22;font:700 15px 'Nunito',sans-serif}
 .register-consent{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:.78rem;line-height:1.5;color:#5d4437}
 .register-consent input{margin-top:3px;flex-shrink:0;width:18px;height:18px}
 .register-status{font-size:.82rem;font-weight:700;color:#b2412c;min-height:1.2em;text-align:center;margin-top:8px}

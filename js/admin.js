@@ -290,6 +290,7 @@
       getCoupon: (code) => apiFetch(`/api/admin/coupons/${encodeURIComponent(code)}`),
       redeemCoupon: (code) => apiFetch(`/api/admin/coupons/${encodeURIComponent(code)}/redeem`, { method: 'POST' }),
       cancelCoupon: (code) => apiFetch(`/api/admin/coupons/${encodeURIComponent(code)}/cancel`, { method: 'POST' }),
+      recoveryCode: (phone) => apiFetch('/api/admin/recovery', { method: 'POST', body: JSON.stringify({ phone }) }),
       listPlayers: (q, page) => apiFetch(`/api/admin/players?q=${encodeURIComponent(q || '')}&page=${page || 1}`),
       playersCsv: () => apiFetch('/api/admin/players.csv'),
       deletePlayer: (id) => apiFetch(`/api/admin/players/${id}`, { method: 'DELETE' }),
@@ -400,6 +401,9 @@
           if (!c) return json(404, { error: 'Cupom não encontrado.' });
           c.status = 'cancelled';
           return json(200, { coupon: db.couponView(c) });
+        }
+        if (p === '/api/admin/recovery' && method === 'POST') {
+          return json(201, { code: '042137', expiresAt: new Date(Date.now() + 600000).toISOString(), player: { name: 'DEMO', phoneMasked: '(47) 9****-0000' } });
         }
         if (p === '/api/admin/players' && method === 'GET') {
           if (!requireAdmin()) return json(403, { error: 'sem permissão' });
@@ -1191,6 +1195,38 @@
     }
 
     /* ================= Validar cupom ================= */
+    // Code for a customer whose phone lost the registration, so the coupons open on it again.
+    function recoveryCard() {
+      const phone = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'off', placeholder: '(47) 99999-9999', 'aria-label': 'WhatsApp do cliente' });
+      const btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Gerar código');
+      const result = h('div', { 'aria-live': 'polite' });
+      async function onSubmit(e) {
+        e.preventDefault();
+        btn.disabled = true;
+        setChildren(result, []);
+        try {
+          const res = await api.recoveryCode(phone.value);
+          setChildren(result, h('div', { class: 'coupon-result ok' }, [
+            h('div', { class: 'coupon-result-title' }, res.code),
+            h('p', { class: 'coupon-result-line' }, [h('strong', {}, res.player.name), ` · ${res.player.phoneMasked}`]),
+            h('p', { class: 'coupon-result-line' }, `Vale uma vez, até ${brDateTime(res.expiresAt).split(' ')[1]}. O cliente digita o código no cadastro do jogo.`),
+          ]));
+        } catch (err) {
+          if (err.status === 401) { App.user = null; goto('#/login'); return; }
+          toast(err.message, 'error');
+        }
+        btn.disabled = false;
+      }
+      return h('form', { class: 'coupon-input-card', onsubmit: onSubmit }, [
+        h('div', { class: 'field' }, [
+          h('label', {}, 'Recuperar acesso do cliente'),
+          h('p', { class: 'coupon-result-line' }, 'Antes, peça para o cliente abrir o WhatsApp dele e mostrar o número no perfil. O código dá acesso aos cupons desse número e encerra o acesso nos outros aparelhos.'),
+          phone,
+        ]),
+        btn, result,
+      ]);
+    }
+
     function renderCupons(container) {
       const state = { history: [] };
       const input = h('input', {
@@ -1293,6 +1329,7 @@
           consultBtn,
         ]),
         resultRegion,
+        recoveryCard(),
         h('div', {}, [h('h3', { style: 'font-size:13px;color:var(--ink-soft-2);margin-bottom:10px' }, 'Histórico desta sessão'), historyRegion]),
       ]));
       input.focus();

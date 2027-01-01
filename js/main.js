@@ -919,6 +919,8 @@ const ChefJohnGames = (() => {
         phoneInput.addEventListener('input', () => {
             if (!window.ChefJohnCampaigns) return;
             phoneInput.value = window.ChefJohnCampaigns.maskPhoneInput(phoneInput.value);
+            document.getElementById('register-status').textContent = '';
+            askRegisterCode(false); // outro número: começa de novo pelo cadastro
         });
         document.getElementById('register-submit-btn').addEventListener('click', submitRegisterForm);
         document.getElementById('register-forget-btn').addEventListener('click', forgetPlayer);
@@ -1163,9 +1165,8 @@ const ChefJohnGames = (() => {
         phoneInput.value = '';
         consent.checked = false;
         status.textContent = '';
-        const btn = document.getElementById('register-submit-btn');
-        btn.disabled = false;
-        btn.textContent = 'Cadastrar';
+        document.getElementById('register-submit-btn').disabled = false;
+        askRegisterCode(false);
         document.getElementById('register-modal').classList.remove('hidden');
         nameInput.focus();
     }
@@ -1173,6 +1174,15 @@ const ChefJohnGames = (() => {
     function closeRegisterModal() {
         document.getElementById('register-modal').classList.add('hidden');
         registerContext = null;
+    }
+
+    // Número já cadastrado: em vez de cadastrar, pede o código dado no caixa.
+    function askRegisterCode(asking) {
+        const input = document.getElementById('register-code-input');
+        input.value = '';
+        document.getElementById('register-code-box').classList.toggle('hidden', !asking);
+        document.getElementById('register-submit-btn').textContent = asking ? 'Entrar com o código' : 'Cadastrar';
+        if (asking) input.focus();
     }
 
     async function submitRegisterForm() {
@@ -1195,16 +1205,23 @@ const ChefJohnGames = (() => {
             localStorage.setItem('chefJohnPlayerName', name);
         } catch (e) { /* localStorage indisponível */ }
 
+        const withCode = !document.getElementById('register-code-box').classList.contains('hidden');
+        const code = document.getElementById('register-code-input').value.trim();
+        if (withCode && !/^\d{6}$/.test(code)) { status.textContent = 'Digite os 6 números do código do caixa.'; return; }
+
         btn.disabled = true;
-        status.textContent = 'Cadastrando…';
-        const result = await window.ChefJohnCampaigns.register(name, phone, true);
+        status.textContent = withCode ? 'Conferindo o código…' : 'Cadastrando…';
+        const result = withCode
+            ? await window.ChefJohnCampaigns.recover(phone, code)
+            : await window.ChefJohnCampaigns.register(name, phone, true);
         if (!result.ok) {
             btn.disabled = false;
+            if (result.registered) askRegisterCode(true);
             status.textContent = result.error || 'Não foi possível cadastrar agora.';
             return;
         }
 
-        track('player_register', {});
+        track(withCode ? 'player_recover' : 'player_register', {});
         const ctx = registerContext;
         closeRegisterModal();
         refreshCampaigns();
