@@ -13,6 +13,23 @@
 .r3-progress i { display: block; height: 100%; background: #ffc247; transform: scaleX(0); transform-origin: left; }
 .r3-hud .r3-stage { top: calc(83px + env(safe-area-inset-top)); font: 900 12px Nunito, sans-serif; text-shadow: 0 1px 3px #2b1a22, 0 0 8px #2b1a22; font-variant-numeric: tabular-nums; }
 .r3-hud .r3-toast { top: 17%; font: 400 clamp(20px, 5vw, 30px)/1.2 "Fredoka One", Nunito, sans-serif; text-shadow: 0 2px 0 #7a2b1a, 0 0 14px #5a1f1488; }
+/* Gestos do primeiro obstáculo de cada tipo (js/3d/hints.js): parados avisam, animados pedem a ação. */
+.r3-hint { --x: 0; --y: -1; --turn: 0deg; position: absolute; left: 0; top: 0; width: 0; height: 0; visibility: hidden; opacity: 0; transition: opacity .15s; }
+.r3-hint.on { visibility: visible; opacity: .8; }
+.r3-hint.now { opacity: 1; }
+.r3-hint[data-way="down"] { --y: 1; --turn: 180deg; }
+.r3-hint[data-way="left"] { --x: -1; --y: 0; --turn: -90deg; }
+.r3-hint[data-way="right"] { --x: 1; --y: 0; --turn: 90deg; }
+.r3-hint svg { display: block; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.r3-trail { position: absolute; left: -36px; top: -58px; width: 72px; height: 116px; transform: rotate(var(--turn)); stroke: #ffc247; stroke-width: 9; filter: drop-shadow(0 0 2px #2b1a22) drop-shadow(0 2px 3px #2b1a22); }
+.r3-hand { position: absolute; left: -32px; top: -24px; width: 64px; height: 82px; stroke: #3a1d12; stroke-width: 4; filter: drop-shadow(0 3px 4px #0007); }
+.r3-hand path:first-child { fill: #fff6e0; }
+.r3-hint.now .r3-hand { animation: r3-swipe .6s ease-out infinite; }
+@keyframes r3-swipe { from { transform: translate(calc(var(--x) * -34px), calc(var(--y) * -34px)); } 75%, to { transform: translate(calc(var(--x) * 44px), calc(var(--y) * 44px)); } }
+.r3-key { position: absolute; left: -38px; top: -38px; width: 76px; height: 76px; display: grid; place-items: center; box-sizing: border-box; border: 3px solid #3a1d12; border-radius: 16px; background: #fff6e0; box-shadow: 0 9px 0 #c98a2b, 0 9px 0 3px #3a1d12, 0 16px 14px #0006; }
+.r3-key svg { width: 44px; height: 44px; transform: rotate(var(--turn)); stroke: #d93a24; stroke-width: 7; }
+.r3-hint.now .r3-key { background: #ffc247; animation: r3-press .45s ease-in-out infinite; }
+@keyframes r3-press { 50% { transform: translateY(8px); box-shadow: 0 1px 0 #c98a2b, 0 1px 0 3px #3a1d12, 0 6px 8px #0006; } }
 .r3-fade { position: absolute; inset: 0; background: #ffe9c8; opacity: 0; }
 .r3-fade.go { animation: r3-fade .9s ease-out; }
 @keyframes r3-fade { from { opacity: 1; } to { opacity: 0; } }

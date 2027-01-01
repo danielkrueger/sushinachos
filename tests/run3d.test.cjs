@@ -51,3 +51,30 @@ test('the 3D canvas leaves its visibility to the stylesheet, so it never covers 
  assert.match(fs.readFileSync('js/3d/game.js','utf8'),/canvas\.style\.display = ''/);
  assert.match(fs.readFileSync('css/3d.css','utf8'),/^\.r3-canvas, \.r3-hud \{ display: none; \}/m);
 });
+async function guided(objects,change={}){
+ const {createGuide}=await import('../js/3d/hints.js');
+ const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);
+ const rules=new scope.Rules(390,844,null);Object.assign(rules,{spawnTimer:99,objects:objects.map(o=>({lane:1,checked:false,...o}))},change);
+ return {rules,guide:createGuide()};
+}
+test('following the gesture when it moves clears every kind of obstacle, and each kind is taught once',async()=>{
+ const act={up:r=>r.leap(),down:r=>r.duck(),left:r=>r.setLane(r.targetLane-1),right:r=>r.setLane(r.targetLane+1)};
+ const ways={barrier:'up',hole:'up',cactus:'up',arch:'down',van:'left'};
+ for(const turbo of [0,3.25])for(const kind of Object.keys(ways))for(const reaction of [.25,.6]){
+  const {rules,guide}=await guided([{z:75,kind},...(kind==='van'?[{z:75,lane:2,kind}]:[])],{turboTime:turbo,distance:turbo?6000:0,stageStart:turbo?6000:0});
+  const label=`${kind} turbo ${turbo} reação ${reaction}`;let moving=0,done=false,still=false;
+  while(rules.objects.length){
+   const hint=guide(rules);
+   if(hint){assert.equal(hint.way,ways[kind],label);if(!hint.now)still=true;else{moving+=1/60;if(!done&&moving>=reaction){act[hint.way](rules);done=true;}}}
+   rules.update(1/60);assert.equal(rules.state,'playing',label);
+  }
+  assert.ok(done,label);assert.equal(still,kind!=='van',label);
+  guide(rules);rules.setLane(1);rules.objects=[{z:20,lane:1,kind,checked:false}];assert.equal(guide(rules),null,label);
+ }
+});
+test('a gesture comes back after a crash and ignores obstacles outside the lane',async()=>{
+ const {rules,guide}=await guided([{z:20,kind:'hole'}]);
+ assert.equal(guide(rules).way,'up');while(rules.state==='playing')rules.update(1/60);assert.equal(guide(rules),null);
+ rules.start();rules.objects=[{z:20,lane:1,kind:'hole',checked:false}];rules.update(1/60);assert.equal(guide(rules).way,'up');
+ rules.objects=[{z:20,lane:0,kind:'arch',checked:false}];assert.equal(guide(rules),null);
+});

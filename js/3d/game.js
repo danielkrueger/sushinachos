@@ -8,6 +8,7 @@ import { CHUNK, createMaterials, createChunk, createSea, createHills, createObje
 import { createMascot } from './mascot.js';
 import { createEffects, createRain } from './effects.js';
 import { SunRaysPass, createGlare } from './sunrays.js';
+import { createHint } from './hints.js';
 
 const LANE = 2.1, LEVELS = ['alta', 'media', 'baixa'], STEADY = ['playing', 'arriving'];
 const QUALITY = {
@@ -169,8 +170,8 @@ export async function createStage({ host, quality, onLost }) {
         // Câmera: de frente no menu e na chegada, atrás durante a corrida, sempre girando em volta do mascote.
         const portrait = camera.aspect < 0.8, back = menu || r.arrivalTime > 0 ? 0 : 1;
         orbit = calm ? back : damp(orbit, back, 3.2, dt); zoom = damp(zoom, turbo ? 1 : 0, turbo ? 5 : 2.5, dt); look = damp(look, x, 9, dt);
-        const k = smoothstep(orbit, 0, 1), a = lerp(-2.81, 0, k), radius = lerp(portrait ? 6.6 : 4.55, (portrait ? 6.5 : 5.7) + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
-        const height = lerp(1.25, portrait ? 3.4 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
+        const k = smoothstep(orbit, 0, 1), a = lerp(-2.81, 0, k), radius = lerp(portrait ? 6.6 : 4.55, 5.7 + zoom * 0.7, k), follow = lerp(1, portrait ? 0.8 : 0.72, k);
+        const height = lerp(1.25, portrait ? 3.3 : 2.9, k) - zoom * 0.25 * k + Math.sin(k * Math.PI) * 1.5, curve = shared.uCurve.value * k;
         camera.position.set(look * follow + Math.sin(a) * radius, height, Math.cos(a) * radius);
         if (r.impactTime > 0 && !calm) { const s = r.impactTime * 0.5; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; }
         // Em pé, a câmera abre um pouco para o lado do mar.
@@ -186,6 +187,12 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     const bar = $('.r3-progress i'), toast = $('.r3-toast'), stage = $('.r3-stage'), fade = $('.r3-fade');
+    const hint = createHint(hud, matchMedia('(pointer: coarse)').matches), spot = new THREE.Vector3();
+    // O gesto acompanha o mascote: abaixo dele em pé, ao lado dele em tela larga, sem tapar a pista à frente.
+    function drawHint() {
+        const portrait = camera.aspect < 0.8; spot.set(runner.position.x, portrait ? 0 : 0.9, 0).project(camera);
+        hint(rules, (spot.x * side + 1) / 2 * width + (portrait ? 0 : height * 0.25), portrait ? Math.min((1 - spot.y) / 2 * height + 84, height - 84) : (1 - spot.y) / 2 * height);
+    }
     function drawHud() {
         const done = rules.distance - rules.stageStart, message = rules.messageTime > 0 ? rules.message : '';
         const text = `${rules.stageTitle()} • ${mood.name} • ${Math.max(0, Math.ceil(rules.stageLength() - done))} m`;
@@ -204,7 +211,7 @@ export async function createStage({ host, quality, onLost }) {
             setSide(shown % 2 ? -1 : 1);
         }
         time += dt; shared.uTime.value = calm ? 1 : time;
-        placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); canvas.classList.add('on');
+        placeWorld(rules.intro || rules.arrivalTime > 0); animate(dt); drawHud(); drawHint(); canvas.classList.add('on');
         if (rules.state === 'playing' && !rules.intro) watchFrames();
         paint(dt);
     }
