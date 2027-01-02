@@ -95,7 +95,7 @@ test('the end of a match reports the graphics level and the frame rate',async()=
 });
 test('the cover and the tutorial pictures are in the repository',()=>{
  assert.match(fs.readFileSync('js/covers.js','utf8'),/assets\/ninja-3d-cover\.jpg/);assert.match(fs.readFileSync('css/ninja-3d.css','utf8'),/assets\/ninja-3d-guide\.webp/);
- for(const file of ['ninja-3d-cover.jpg','ninja-3d-guide.webp'])assert.ok(fs.existsSync(`assets/${file}`),file);
+ for(const file of ['ninja-3d-open-tall.jpg','ninja-3d-open-mid.jpg','ninja-3d-open-wide.jpg','ninja-3d-cover.jpg','ninja-3d-guide.webp'])assert.ok(fs.existsSync(`assets/${file}`),file);
 });
 test('when 3D fails in the middle, the 2D game goes on from the same point, paused and without music',()=>{
  const source=main.match(/function playFlat\(old\) \{[\s\S]*?\r?\n    \}/)[0],calls=[],{Game}=load(5),Rules=load(5,'NinjaRules').Game;

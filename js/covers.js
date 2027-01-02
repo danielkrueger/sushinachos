@@ -9,6 +9,8 @@ document.querySelectorAll('[data-cover]').forEach(canvas => {
     } else if(canvas.dataset.cover==='ninja') {
         // Captura do jardim do Sushi Ninja 3D.
         const shot=new Image();shot.onload=()=>ctx.drawImage(shot,0,0,w,h);shot.src='assets/ninja-3d-cover.jpg';
+        // E a imagem que abre o jogo enquanto o jardim é montado (css/ninja-3d.css).
+        const shape=innerWidth/innerHeight;new Image().src=`assets/ninja-3d-open-${shape>1.5?'wide':shape>.8?'mid':'tall'}.jpg`;
     } else {
         JohnArt.kitchen(ctx,w,h,false,0,false);
         JohnArt.john(ctx,w*.48,h*.95,1.7);
