@@ -606,3 +606,9 @@ input,textarea,select{user-select:text;-webkit-user-select:text;touch-action:man
 .brindes-campaigns-invite{margin-bottom:18px}
 .brindes-invite-heading{font-size:.95rem;font-weight:800;color:#2b1a22;margin-bottom:10px}
 .brindes-invite-card{display:block;width:100%;text-align:left;background:#ffe29a;border:1px solid #f59a12;border-radius:12px;padding:12px 14px;margin-bottom:8px;font:800 .85rem 'Nunito',sans-serif;color:#7a3413;cursor:pointer}
+
+/* No celular, 100% é a altura com a barra do navegador à mostra; quando ela some, sobraria uma faixa embaixo do jogo. */
+#game-screen { height: 100dvh; }
+/* Voltar e som valem também na abertura do jogo, que cobre a tela toda. A pausa, só durante a partida. */
+.game-hud { z-index: 21; }
+#game-screen:has(.tutorial-overlay:not(.hidden)) #pause-btn { visibility: hidden; }
