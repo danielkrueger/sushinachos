@@ -5,7 +5,7 @@
 // Any change in the result of a play must raise VERSION.
 // Heights (height, coin, ramp) grow upwards from the ground; x grows in the direction of travel.
 class SkateRules {
-    static VERSION=2;
+    static VERSION=3;
     static STEP=1/120;
     static LENGTH=700; // meters until the arrival. Short on purpose: the trial stretch of stage 1
     static LOOKAHEAD=2400; // units laid ahead of the mascot, always beyond the widest screen
@@ -23,12 +23,14 @@ class SkateRules {
     static LOW=50;  // height of the mascot while ducked
     static DUCK=.7; // seconds ducked, counted on the ground
     static DIVE=650; // speed of the fall when ducking in the air
+    // Turbo: two kicks on the ground, each releasing half of the extra speed, then a fast glide. Seconds, and how much faster.
+    static BOOST={kick:.4,time:3.2,wait:8,gain:.35};
     static SWIPE=.07; // seconds a finger has to show it is a swipe down; then it is a jump
     constructor(w, h, onGameOver, seed) {this.onGameOver=onGameOver;this.start(seed);}
     start(seed=Math.floor(Math.random()*2**32)) {
         this.rng=seed|0;this.tick=0;this.clock=0;this.actions='';this.noted=0;
         this.state='playing';this.stage=0;this.score=0;this.coins=0;this.x=0;this.speed=220;this.passes=0;
-        this.height=0;this.velocity=0;this.jumps=0;this.duck=0;this.ducks=false;this.press=null;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
+        this.height=0;this.velocity=0;this.jumps=0;this.duck=0;this.ducks=false;this.boost=0;this.boostWait=0;this.gain=0;this.wish=false;this.press=null;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
         this.platforms=[{x:-800,width:1350,kind:'walk',gap:0,obstacle:null,coin:null,ramp:false}];
         this.fillCourse();
         this.from={x:0,height:0};
@@ -44,6 +46,7 @@ class SkateRules {
         this.clock+=dt;
         while(this.clock>=SkateRules.STEP&&this.state!=='ended') {
             this.clock-=SkateRules.STEP;
+            if(this.wish&&this.grounded) {this.wish=false;this.act('T');}
             this.from.x=this.x;this.from.height=this.height;
             this.update(SkateRules.STEP);
         }
@@ -54,7 +57,7 @@ class SkateRules {
         return {x:this.from.x+(this.x-this.from.x)*k,height:this.from.height+(this.height-this.from.height)*k};
     }
     act(move) {
-        if(this.state!=='playing'||!(move==='J'?this.leap():move==='D'&&this.crouch()))return;
+        if(this.state!=='playing'||!(move==='J'?this.leap():move==='D'?this.crouch():move==='T'&&this.kick()))return;
         this.actions+=(this.tick-this.noted)+move;this.noted=this.tick;
     }
     report() {return {rules:SkateRules.VERSION,steps:this.tick,actions:this.actions};}
@@ -102,6 +105,23 @@ class SkateRules {
     }
     // In the air it pulls the mascot down, already ducked: a swipe taken for a jump at first still works.
     crouch() {this.duck=SkateRules.DUCK;if(!this.grounded)this.velocity=Math.min(this.velocity,-SkateRules.DIVE);this.sound('duck');return true;}
+    // Kicking needs the ground.
+    kick() {
+        if(!this.grounded||this.boostWait>0)return false;
+        this.boost=SkateRules.BOOST.time;this.boostWait=SkateRules.BOOST.wait;this.duck=0;this.sound('kick');return true;
+    }
+    // `speed` is the cruise, which also measures the gaps ahead: the turbo must not make them wider than a jump.
+    get pace() {return this.speed*(1+this.gain*SkateRules.BOOST.gain);}
+    boosting(dt) {
+        const {kick,time}=SkateRules.BOOST,before=time-this.boost;
+        this.boostWait=Math.max(0,this.boostWait-dt);
+        if(this.boost>0) {
+            this.boost=Math.max(0,this.boost-dt);
+            const now=time-this.boost;
+            if(before<kick&&now>=kick)this.sound('boost');
+            this.gain=Math.min(now<kick/2?0:now<kick*1.5?.5:1,this.gain+5*dt);
+        } else this.gain=Math.max(0,this.gain-1.5*dt);
+    }
     get tall() {return this.duck>0?SkateRules.LOW:SkateRules.TALL;}
     update(dt) {
         if(this.state==='ended')return;
@@ -110,7 +130,8 @@ class SkateRules {
         if(this.state==='arriving') {this.arrive(dt);return;}
         this.speed=Math.min(this.topSpeed(),this.speed+4*dt);
         const before=this.height,half=SkateRules.REACH,wasGrounded=this.grounded;
-        this.x+=this.speed*dt;
+        this.boosting(dt);
+        this.x+=this.pace*dt;
         this.velocity-=SkateRules.GRAVITY*dt;this.height+=this.velocity*dt;this.grounded=false;
         for(const p of this.platforms) {
             if(p.x>this.x+400)break;
@@ -136,7 +157,7 @@ class SkateRules {
         else if(this.duck>0)this.duck-=dt;
         this.updateScore();
         if(this.height<=-SkateRules.FALL) {this.height=-SkateRules.FALL;this.crash('gap');return;}
-        if(this.x>=this.finish()-500&&this.grounded) {this.state='arriving';this.braking=this.speed*this.speed/(2*(this.finish()-this.x));return;}
+        if(this.x>=this.finish()-500&&this.grounded) {this.state='arriving';this.speed=this.pace;this.boost=this.gain=0;this.braking=this.speed*this.speed/(2*(this.finish()-this.x));return;}
         this.platforms=this.platforms.filter(p=>p.x+p.width>this.x-900);
         this.fillCourse();
     }
@@ -171,7 +192,8 @@ class SkateRules {
     onTouchMove(x,y) {if(this.press&&y-this.press.y>=(this.press.late?24:8)) {this.press=null;this.act('D');}}
     // Without a touch (pause, phone stood up, touch cancelled) the press is only forgotten.
     onTouchEnd(x,y,touch) {const press=this.press;this.press=null;if(touch&&press&&!press.late)this.act('J');}
-    onKeyDown(key) {if([' ','ArrowUp','w','W'].includes(key))this.act('J');else if(['ArrowDown','s','S'].includes(key))this.act('D');}
+    // Asked in the air, the turbo waits for the landing.
+    onKeyDown(key) {if([' ','ArrowUp','w','W'].includes(key))this.act('J');else if(['ArrowDown','s','S'].includes(key))this.act('D');else if(['Shift','Turbo','t','T'].includes(key)&&this.boostWait<=0) {if(this.grounded)this.act('T');else this.wish=true;}}
     resize() {}
     destroy() {this.state='ended';this.onGameOver=null;}
 }

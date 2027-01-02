@@ -18,7 +18,7 @@ function screen(seed,moves){
  vm.runInContext(`let currentGame,currentGameType='skate',finished=false,tutorial=false,isPaused=false,held=false,hasMusic=false,waitingSeed=false,lastTime=0,playElapsed=0,animationFrameId=null,releaseTimer=null,trackedDeliveryStage=-1,cachedCanvasRect={left:0,top:0};
  const upright={matches:false},RELEASE=800,is3D=()=>true;
  const updateRunnerTurboUI=()=>{},updateCanvasRect=()=>{},getCanvasCoords=(x,y)=>({x,y});
- ${['checkOrientation','release','gameLoop','handleTouchStart','handlePointerStart','handleKeyDown'].map(piece).join('\n')}
+ ${['checkOrientation','release','gameLoop','touchOf','handleTouchStart','handlePointerStart','handleKeyDown'].map(piece).join('\n')}
  this.api={set game(g){currentGame=g},turn(v){upright.matches=v;checkOrientation()},begin(){animationFrameId=requestAnimationFrame(gameLoop)},tap(){handleTouchStart({preventDefault(){},touches:[{clientX:1,clientY:1}]});handlePointerStart(1,1);handleKeyDown({key:' ',preventDefault(){}})},get elapsed(){return playElapsed}}`,scope);
  const run=new SkateRules(1,1,()=>{},seed);run.render=()=>{};let next=0;const update=run.update;
  run.update=dt=>{while(moves[next]?.[0]===run.tick)run.act(moves[next++][1]);update.call(run,dt);};

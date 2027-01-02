@@ -5,7 +5,7 @@ import { createSky, createLights, applyMood, turnSky, shared, MOODS, SUN_LIGHT }
 import { CHUNK, createMaterials, createSea, createHills, createObjects, createRestaurant } from './shore.js';
 import { UNIT, TOP, PIT, createPieces, createBeach, createOffshore } from './promenade.js';
 import { createSkater } from './skater.js';
-import { createEffects } from './effects.js';
+import { createEffects, createWind } from './effects.js';
 import { createGlare } from './sunrays.js';
 import { createHint, createSkateGuide } from './hints.js';
 
@@ -37,7 +37,7 @@ export async function createStage({ host, quality, onLost }) {
     const ground = new THREE.Mesh(new THREE.BoxGeometry(35, 2, 13), materials.matte); ground.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(24 * 3).fill(0.55), 3)); ground.geometry.setAttribute('anchor', new THREE.Float32BufferAttribute(new Array(48).fill(0), 2)); ground.position.set(-4, -0.99, -2); home.root.add(ground);
 
     // Poeira, faíscas e confete nascem na altura do calçadão.
-    const air = new THREE.Group(); air.position.y = TOP; const effects = createEffects(air);
+    const air = new THREE.Group(); air.position.y = TOP; const effects = createEffects(air), wind = createWind(air);
     const skater = createSkater(), rider = new THREE.Group(), shade = contactShadow(); shade.scale.set(0.8, 1, 1.15);
     rider.rotation.y = Math.PI / 2; rider.add(skater.root);
     scene.add(...pools.map(p => p.group), ...beaches, ...bare, offshore, home.root, air, rider, shade);
@@ -46,7 +46,7 @@ export async function createStage({ host, quality, onLost }) {
     view.wire({ sun, glare });
     lights.fill.position.set(14, 7, 5);
 
-    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, step = 0;
+    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, gust = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, step = 0;
     function resize(w, h) { width = w; height = h; view.resize(w, h); effects.scale.value = h * renderer.getPixelRatio() * 2; }
 
     // ---- Cenário ----
@@ -93,10 +93,10 @@ export async function createStage({ host, quality, onLost }) {
     function ahead(jumping) {
         let near = Infinity;
         rules.platforms.forEach((p, i) => { if (p.obstacle && p.obstacle.x > rules.x && !(jumping && SkateRules.HANGING[p.obstacle.kind])) near = Math.min(near, p.obstacle.x - 30 - rules.x); const end = p.x + p.width; if (!p.ramp && rules.platforms[i + 1] && end > rules.x) near = Math.min(near, end - rules.x); });
-        return near / rules.speed;
+        return near / rules.pace;
     }
     function animate(dt) {
-        const r = rules, menu = r.intro, over = r.state === 'gameover' || r.state === 'ended' && r.hitObject, speed = menu || over ? 0 : r.speed * UNIT;
+        const r = rules, menu = r.intro, over = r.state === 'gameover' || r.state === 'ended' && r.hitObject, speed = menu || over ? 0 : r.pace * UNIT, { kick, time: whole } = SkateRules.BOOST, kicking = whole - r.boost;
         let pose = 'ride', phase = 0;
         if (r.arrivalTime > 0) { pose = 'party'; phase = r.arrivalTime / 0.4; }
         else if (over) { pose = 'tumble'; phase = r.crashTime / 1.05; }
@@ -109,8 +109,10 @@ export async function createStage({ host, quality, onLost }) {
             if (airborne) { airborne = false; landed = 0; effects.dust(0, 0.35, 6, speed); push = 0; rest = 0.9; }
             landed += dt; const left = ahead(), hop = ahead(true);
             if (r.duck > 0) { pose = 'duck'; push = 0; rest = 0.7; }
+            else if (r.boost > 0 && kicking < kick * 2) { pose = 'push'; phase = kicking % kick / kick; push = 0; rest = 0.9; if (phase > 0.25 && phase < 0.65) effects.dust(0.18, 0.35, 2, speed); }
             else if (hop < 0.34) { pose = 'crouch'; phase = (0.34 - hop) / 0.2; push = 0; rest = 0.7; }
             else if (landed < 0.3) { pose = 'land'; phase = landed / 0.3; }
+            else if (r.boost > 0) { pose = 'crouch'; phase = 0.5; rest = 0.5; } // corpo baixo, cortando o vento
             else if (push > 0) { push -= dt; pose = 'push'; phase = 1 - push / PUSH; if (phase > 0.25 && phase < 0.6) effects.dust(0.18, 0.35, 1, speed); }
             else if ((rest -= dt) <= 0 && left > 1.15 && r.state === 'playing') { push = PUSH; rest = 1.5; pose = 'push'; }
         }
@@ -121,13 +123,14 @@ export async function createStage({ host, quality, onLost }) {
         shade.visible = Boolean(floor) && y > -0.1; shade.position.y = TOP + 0.03 + (floor ? r.floorOf(floor, r.x) * UNIT : 0); shade.material.opacity = Math.max(0.25, 1 - Math.max(0, y) * 0.22);
         if (over && !impact) { impact = true; if (r.hitObject.kind !== 'gap') effects.crash(0, 1 + y); }
         if (r.arrivalTime > 0 && Math.random() < 0.6) effects.confetti(0);
-        effects.update(dt, speed, 0, y, false);
+        const fast = r.state === 'playing' && !menu ? r.gain : 0; gust = damp(gust, fast, 9, dt);
+        effects.update(dt, speed, 0, y, fast > 0.5 && !calm, false); wind.update(time, Math.max(0, y), gust);
 
         // ---- Câmera: sempre de lado. Na abertura chega perto; na chegada abre para caber a festa. ----
         const aspect = camera.aspect, ease = (v, to, k) => calm ? to : damp(v, to, k, dt);
         close = ease(close, menu ? 1 : 0, 3); party = ease(party, r.state === 'arriving' || r.arrivalTime > 0 ? 1 : 0, 1.6); rise = damp(rise, Math.max(0, y), 7, dt);
-        const play = clamp(16 / aspect, 7.9, 13), tall = lerp(lerp(play, clamp(16 / aspect, 9.8, 13), party), clamp(7.5 / aspect, 4.2, 8), close), far = tall / 2 / Math.tan(degToRad(FOV / 2)), wide = tall * aspect;
-        const z = -wide * lerp(lerp(0.3, 0.02, party), 0.2, close), low = lerp(TOP + tall * 0.37 - 0.55, TOP + 1.2, close) + Math.max(0, rise - 1.6) * 0.5;
+        const play = clamp(16 / aspect, 7.9, 13) * (calm ? 1 : 1 + gust * 0.07), tall = lerp(lerp(play, clamp(16 / aspect, 9.8, 13), party), clamp(7.5 / aspect, 4.2, 8), close), far = tall / 2 / Math.tan(degToRad(FOV / 2)), wide = tall * aspect;
+        const z = -wide * lerp(lerp(calm ? 0.3 : 0.3 - gust * 0.05, 0.02, party), 0.2, close), low = lerp(TOP + tall * 0.37 - 0.55, TOP + 1.2, close) + Math.max(0, rise - 1.6) * 0.5;
         camera.fov = FOV; camera.position.set(far, low + far * 0.135, z); 
         if (r.state === 'gameover' && r.crashTime < 0.3 && !calm) { const s = (0.3 - r.crashTime) * 0.5; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; }
         camera.lookAt(0, low, z); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -145,7 +148,7 @@ export async function createStage({ host, quality, onLost }) {
         spot.set(0, TOP + 1.1, 0).project(camera); hint(rules, (spot.x + 1) / 2 * width - Math.min(120, width * 0.13), (1 - spot.y) / 2 * height);
     }
     function draw(next, dt) {
-        if (rules !== next) { rules = next; rules.tally ||= view.newTally(); view.measure(rules.tally); impact = airborne = false; landed = 9; push = slope = party = rise = 0; rest = 0.5; view.retry(); }
+        if (rules !== next) { rules = next; rules.tally ||= view.newTally(); view.measure(rules.tally); impact = airborne = false; landed = 9; push = slope = party = rise = gust = 0; rest = 0.5; view.retry(); }
         time += dt; shared.uTime.value = calm ? 1 : time;
         placeWorld(); animate(dt); drawHud(); canvas.classList.add('on');
         if (rules.state === 'playing' && !rules.intro) view.frame();
@@ -176,7 +179,7 @@ export async function createStage({ host, quality, onLost }) {
 // Uma partida: as regras de SkateRules com o desenho do cenário. Mesma interface de Runner3D (game.js).
 class Skate3D extends SkateRules {
     constructor(stage, w, h, done) { super(w, h, done); this.stage3d = stage; this.elapsed = 0; this.intro = true; this.view = Object.create(this); stage.resize(w, h); }
-    advance(dt) { this.intro = false; this.elapsed += dt; super.advance(dt); if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.roll(this.grounded && ['playing', 'arriving'].includes(this.state) ? this.speed : 0); }
+    advance(dt) { this.intro = false; this.elapsed += dt; super.advance(dt); if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.roll(this.grounded && ['playing', 'arriving'].includes(this.state) ? this.pace : 0); }
     preview(dt) { this.elapsed += dt; this.render(); }
     render() {
         const dt = this.elapsed; this.elapsed = 0; Object.assign(this.view, this.drawn());

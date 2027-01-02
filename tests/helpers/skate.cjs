@@ -11,8 +11,9 @@ const SkateRules = new Function(source + '\nreturn SkateRules;')();
 
 // level: fixed level, or none to rise as in a play. Moves happen only every `beat` steps (12 = 0.1 s), starting at `phase`,
 // which proves that no passage asks for more precision than that.
+// boost: step from which the turbo is used, as soon as some way is on the ground (the others are dropped: the turbo needs it).
 // Returns { done, x, moves }: [step, move] pairs, preferring the way with more coins.
-function solve(seed, { level, beat = 12, phase = 0 } = {}) {
+function solve(seed, { level, beat = 12, phase = 0, boost = Infinity } = {}) {
   const lead = new SkateRules(1, 1, null, seed); // flies above everything: gives distance, speed and course
   if (level !== undefined) { lead.level = () => level; lead.speed = 220 + level * 8; lead.platforms.length = 1; lead.rng = seed; lead.fillCourse(); }
   const ghost = new SkateRules(1, 1, null, seed);
@@ -24,7 +25,11 @@ function solve(seed, { level, beat = 12, phase = 0 } = {}) {
   };
   let alive = [{ height: 0, velocity: 0, jumps: 0, duck: 0, grounded: true, prizes: 0, last: 0, way: null }];
   for (let tick = 0; ; tick++) {
-    const now = { x: lead.x, speed: lead.speed }, near = lead.platforms.filter(p => p.x < lead.x + 400 && p.x + p.width > lead.x - 200).map(copy), next = new Map();
+    if (tick >= boost && tick % beat === phase && alive.some(s => s.grounded)) {
+      boost = Infinity; alive = alive.filter(s => s.grounded).map(s => ({ ...s, duck: 0, way: { tick, move: 'T', back: s.way } }));
+      lead.grounded = true; lead.kick();
+    }
+    const now = { x: lead.x, speed: lead.speed, boost: lead.boost, boostWait: lead.boostWait, gain: lead.gain }, near = lead.platforms.filter(p => p.x < lead.x + 400 && p.x + p.width > lead.x - 200).map(copy), next = new Map();
     const low = near.some(p => p.obstacle && SkateRules.HANGING[p.obstacle.kind] && p.obstacle.x > lead.x - 60 && p.obstacle.x < lead.x + 200);
     for (const s of alive) for (const move of tick % beat === phase ? ['', 'J', ...(low ? ['D'] : [])] : ['']) {
       if (move === 'J' && s.jumps >= 2) continue;

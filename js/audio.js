@@ -177,6 +177,11 @@ window.ChefJohnAudio = (() => {
                 knock(.45, .05, 1300, 700, .055);
             } else if (name === 'duck') {
                 knock(1.2, .24, 1100, 350);
+            } else if (name === 'kick') { // o pé empurra o chão
+                knock(1.3, .16, 500, 1500);
+            } else if (name === 'boost') { // segunda remada, e o vento entra
+                knock(1.3, .16, 600, 1700);
+                knock(1.5, .9, 500, 2600, .08);
             } else if (name === 'bail') {
                 tone(170, .26, 'sawtooth', .26, 0, 55);
                 knock(.9, .1, 1400, 300);

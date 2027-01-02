@@ -54,7 +54,8 @@ export function createEffects(scene) {
             for (let i = 0; i < 2; i++) emit(x + spread(0.34), y + 0.3 + Math.random() * 0.5, 0.35, spread(0.8), 1.2 + Math.random() * 1.5, 4 + Math.random() * 3, ['#ff2f14', '#ff8a2a', '#ffd25a'][Math.floor(Math.random() * 3)], 0.24, 0.32, { glow: 2.2, grow: -0.6 });
         },
         confetti(x) { emit(x + spread(4), 4.5 + Math.random() * 1.5, spread(3), spread(0.8), -0.6, spread(0.5), ['#e2412c', '#39b54a', '#ffc247', '#d9368a', '#3fa9c9', '#fff6e4'][next % 6], 0.1, 2.6, { gravity: 0.8 }); },
-        update(dt, speed, x, y, turbo) {
+        // tail: as fitas do rastro, que só se leem por trás do mascote.
+        update(dt, speed, x, y, turbo, tail = true) {
             items.forEach((p, i) => {
                 if (p.life <= 0) { size[i] = 0; color[i * 4 + 3] = 0; return; }
                 p.life -= dt; p.v.y -= p.gravity * dt;
@@ -65,7 +66,7 @@ export function createEffects(scene) {
             for (const a of Object.values(geometry.attributes)) a.needsUpdate = true;
 
             boost += ((turbo ? 1 : 0) - boost) * Math.min(1, dt * 7);
-            lineMaterial.opacity = boost * 0.5; streaks.visible = trail.visible = boost > 0.01; trailMaterial.opacity = boost * 0.75;
+            lineMaterial.opacity = boost * 0.5; streaks.visible = trail.visible = boost > 0.01; trailMaterial.opacity = boost * 0.75; trail.visible &&= tail;
             if (!streaks.visible) { path.fill(x); heights.fill(y); return; }
             streakData.forEach((s, i) => { s.z += speed * 1.5 * dt; if (s.z > 7) s.z -= 65; linePosition.set([s.x, s.y, s.z, s.x, s.y, s.z - s.l * (0.4 + boost)], i * 6); });
             lines.attributes.position.needsUpdate = true;
@@ -77,6 +78,31 @@ export function createEffects(scene) {
             ribbon.attributes.position.needsUpdate = true;
         }
     };
+}
+
+// Vento do skate: riscos que saem das costas do mascote e correm para trás, alguns terminando em caracol. Feito para quem olha de lado.
+export function createWind(scene) {
+    const ROWS = [[0.22, 1.9, 0, 0.7], [0.5, 1.5, 1, 0.1], [0.86, 2.3, 0, 0.45], [1.12, 1.9, 1, 0.8], [1.5, 2.1, 0, 0.25], [1.72, 1.35, 1, 0.55]], N = 56;
+    const place = [], flow = [], index = [], point = (row, t) => {
+        const [y, long, curl] = row, straight = curl ? 0.62 : 1, wave = Math.sin(t * 6 + y * 4) * 0.05;
+        if (!curl || t <= straight) return [long * t / straight, y + wave * (1 - (curl ? t / straight : 0))];
+        const u = (t - straight) / (1 - straight), angle = u * 5.4, r = 0.3 * (1 - u * 0.6); return [long + Math.sin(angle) * r, y + 0.3 - Math.cos(angle) * r];
+    };
+    ROWS.forEach((row, n) => { for (let i = 0; i <= N; i++) {
+        const t = i / N, [z, y] = point(row, t), [z2, y2] = point(row, t + 0.004), long = Math.hypot(z2 - z, y2 - y) || 1, half = 0.05 * Math.sqrt(Math.sin(Math.PI * Math.min(1, t * 0.97 + 0.02)));
+        for (const s of [-1, 1]) { place.push(n % 2 ? 0.3 : -0.3, y + s * half * (z2 - z) / long, 0.3 + z - s * half * (y2 - y) / long); flow.push(t, row[3]); }
+        if (i < N) { const k = (n * (N + 1) + i) * 2; index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    } });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); g.setAttribute('flow', new THREE.Float32BufferAttribute(flow, 2)); g.setIndex(index);
+    const uniforms = { time: { value: 0 }, power: { value: 0 } };
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+        uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        vertexShader: 'attribute vec2 flow; varying vec2 vFlow; void main() { vFlow = flow; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+        // Cada sopro nasce junto ao corpo, corre até o fim do risco e some.
+        fragmentShader: 'uniform float time, power; varying vec2 vFlow; void main() { float head = fract(time * 1.5 + vFlow.y) * 1.9, back = head - vFlow.x; gl_FragColor = vec4(1., .98, .93, power * .92 * smoothstep(0., .06, back) * smoothstep(.85, .3, back)); }'
+    }));
+    mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; scene.add(mesh);
+    return { update(time, y, power) { mesh.visible = power > 0.01; mesh.position.y = y; uniforms.time.value = time; uniforms.power.value = power; } };
 }
 
 // Chuva em volta da câmera: a posição sai toda do tempo, sem custo por gota no processador.

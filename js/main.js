@@ -110,7 +110,7 @@ const ChefJohnGames = (() => {
             skate: {
                 icon: '🛹',
                 title: 'Nacho no Skate',
-                text: 'Toque para saltar e de novo no ar para o salto duplo. Deslize para baixo para se abaixar.'
+                text: 'Toque para saltar e de novo no ar para o salto duplo. Deslize para baixo para se abaixar. Botão ⚡ para o turbo.'
             },
             ninja: {
                 icon: '⚔️',
@@ -132,7 +132,7 @@ const ChefJohnGames = (() => {
             skate: {
                 icon: '🛹',
                 title: 'Nacho no Skate',
-                text: 'Espaço, ↑, W ou clique: saltar; de novo no ar, salto duplo. ↓ ou S: abaixar.'
+                text: 'Espaço, ↑, W ou clique: saltar; de novo no ar, salto duplo. ↓ ou S: abaixar. Shift ou T: turbo.'
             },
             ninja: {
                 icon: '⚔️',
@@ -402,11 +402,16 @@ const ChefJohnGames = (() => {
     }
 
     // ---- Touch handlers ----
+    // No skate um polegar pode estar no botão do turbo: vale o dedo que está na pista.
+    function touchOf(e) {
+        return currentGameType === 'skate' && e.targetTouches?.[0] || e.touches[0];
+    }
+
     function handleTouchStart(e) {
         e.preventDefault();
         if (isPaused || held || !currentGame) return;
         updateCanvasRect();
-        const t = e.touches[0];
+        const t = touchOf(e);
         const c = getCanvasCoords(t.clientX, t.clientY);
         if (currentGame.onTouchStart) currentGame.onTouchStart(c.x, c.y, e);
     }
@@ -414,7 +419,7 @@ const ChefJohnGames = (() => {
     function handleTouchMove(e) {
         e.preventDefault();
         if (isPaused || held || !currentGame) return;
-        const t = e.touches[0];
+        const t = touchOf(e);
         const c = getCanvasCoords(t.clientX, t.clientY);
         if (currentGame.onTouchMove) currentGame.onTouchMove(c.x, c.y, e);
     }
@@ -505,7 +510,7 @@ const ChefJohnGames = (() => {
         screens.game.dataset.game = gameType;
         fillTutorial(gameType);
         document.getElementById('tutorial-overlay').classList.remove('hidden');
-        document.getElementById('runner-controls').classList.toggle('hidden', gameType !== 'runner');
+        document.getElementById('runner-controls').classList.toggle('hidden', !is3D(gameType));
         setStartButton(false);
         useNotch(gameType === 'skate');
         checkOrientation();
@@ -767,7 +772,7 @@ const ChefJohnGames = (() => {
                 audio.arriveMusic(run.brakeTime ? run.brakeTime() : 2 * (run.stopAt() - run.distance) / run.speed);
             } else if (run.state === 'gameover') audio.crashMusic();
         }
-        if (run.state !== 'playing' || !('turboTime' in run)) return; // o skate não tem turbo
+        if (run.state !== 'playing' || !('turboTime' in run)) return; // no skate a música não acelera com o turbo
         // O sopro da volta começa um pouco antes, para o tom cair no instante em que o turbo acaba.
         const boost = Math.max(run.turboTime, run.pepperTime); // a pimenta usa a mesma música do turbo
         const pace = boost > 0.14 ? 'turbo' : boost > 0 ? 'voltando' : 'normal';
@@ -781,13 +786,14 @@ const ChefJohnGames = (() => {
     function updateRunnerTurboUI() {
         const btn = document.getElementById('runner-turbo');
         if (!btn) return;
-        const runner = currentGameType === 'runner' && currentGame;
-        const active = runner && currentGame.turboTime > 0;
-        const cooldown = runner ? currentGame.turboCooldown : 0;
+        const runner = is3D(currentGameType) && currentGame, skate = currentGameType === 'skate';
+        const left = runner ? currentGame[skate ? 'boost' : 'turboTime'] : 0;
+        const active = left > 0;
+        const cooldown = runner ? currentGame[skate ? 'boostWait' : 'turboCooldown'] : 0;
         const small = btn.querySelector('small');
         btn.disabled = !runner || isPaused || finished || tutorial || cooldown > 0 || currentGame.pepperTime > 0;
-        btn.classList.toggle('turbo-active', Boolean(active));
-        if (small) small.textContent = active ? `TURBO ${currentGame.turboTime.toFixed(1)}s` : cooldown > 0 ? `${cooldown.toFixed(1)}s` : 'TURBO';
+        btn.classList.toggle('turbo-active', active);
+        if (small) small.textContent = active ? `TURBO ${left.toFixed(1)}s` : cooldown > 0 ? `${cooldown.toFixed(1)}s` : 'TURBO';
         btn.setAttribute('aria-label', active ? 'Turbo ativado' : cooldown > 0 ? `Turbo recarregando, ${cooldown.toFixed(1)} segundos` : 'Ativar Turbo');
     }
 

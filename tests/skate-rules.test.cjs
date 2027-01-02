@@ -64,6 +64,13 @@ test('down arrow, S and a swipe down duck; a tap jumps when lifted or after 70 m
 test('each move has its sound, and the landing is heard once',()=>{
  const r=lay(),heard=[];r.sound=name=>heard.push(name);r.act('J');run(r,.2);r.act('J');run(r,2);r.act('D');assert.deepEqual(heard,['pop','flip','land','duck']);
 });
+test('the turbo takes two kicks on the ground, runs 35% faster, ends by itself and waits 8 s',()=>{
+ const r=lay(),heard=[];r.sound=name=>heard.push(name);r.speed=220;r.act('J');r.act('T');assert.equal(r.actions,'0J');run(r,1.5);heard.length=0;
+ r.onKeyDown('Shift');assert.match(r.actions,/^0J\d+T$/);assert.equal(r.pace,r.speed);run(r,.35);assert.ok(r.gain===.5,String(r.gain));run(r,.5);assert.equal(r.gain,1);assert.ok(Math.abs(r.pace/r.speed-1.35)<1e-9);
+ assert.deepEqual(heard,['kick','boost']);r.act('T');assert.equal(heard.length,2);run(r,2.3);assert.equal(r.gain,1);run(r,1);assert.equal(r.gain,0);assert.equal(r.pace,r.speed);
+ r.act('T');assert.equal(r.boost,0);run(r,4);r.onKeyDown('Turbo');assert.ok(r.boost>0);
+ const air=lay();air.act('J');air.onKeyDown('T');air.advance(.2);assert.equal(air.actions,'0J');air.advance(1);assert.match(air.actions,/^0J\d+T$/);assert.ok(air.boost>0);
+});
 test('a coin is collected only once, and the high one asks for a double jump',()=>{
  for(const [height,taps,want] of [[105,0,0],[105,1,10],[220,1,0],[220,2,10]]){
   const r=lay(floor(-800,1e6,{coin:{x:300,height,taken:false}}));let hooks=0;r.onCoin=()=>{hooks++;};

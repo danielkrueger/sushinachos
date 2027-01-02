@@ -48,15 +48,15 @@ export function createSkateGuide() {
                 const next = rules.platforms[i + 1], edge = p.x + p.width, o = p.obstacle;
                 if (watching) return;
                 const way = o && SkateRules.HANGING[o.kind] ? 'down' : 'tap';
-                if (o && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.speed < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
-                else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.speed < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
+                if (o && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.pace < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
+                else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.pace < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
             });
         }
         if (!watching || watching.way === 'tap' && !rules.grounded || watching.way === 'down' && rules.duck > 0) return null;
-        if (watching.way === 'down') return { way: 'down', now: (watching.x - rules.x) / rules.speed < 0.3 };
+        if (watching.way === 'down') return { way: 'down', now: (watching.x - rules.x) / rules.pace < 0.3 };
         // No ar, sobre o vão largo, o segundo toque é pedido no alto do primeiro salto.
         if (!rules.grounded) return rules.jumps < 2 ? { way: 'twice', now: rules.velocity < 120 } : null;
-        return { way: watching.way, now: (watching.x - rules.x) / rules.speed < 0.3 };
+        return { way: watching.way, now: (watching.x - rules.x) / rules.pace < 0.3 };
     };
 }
 

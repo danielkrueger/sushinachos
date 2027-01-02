@@ -80,6 +80,8 @@
 #game-screen.is-3d[data-game="skate"] { background: linear-gradient(#cba6a4, #e9bb92 34%, #6e6f8b 35%, #59a7a3 62%, #efcf9f 63%, #e2b685 76%, #c07a4e 77%); }
 #game-screen[data-game="skate"] .game-hud { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 #game-screen.is-3d[data-game="skate"] .tutorial-content p { font-size: 15px; }
+/* No canto de trás: à direita o botão taparia o que vem pela frente. */
+#game-screen.is-3d[data-game="skate"] .runner-controls { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
 .r3-hint[data-way="tap"], .r3-hint[data-way="twice"] { --y: 0; }
 .r3-hint:is([data-way="tap"], [data-way="twice"]) .r3-trail { visibility: hidden; }
 .r3-hint:is([data-way="tap"], [data-way="twice"])::before { content: ""; position: absolute; left: -35px; top: -45px; width: 46px; height: 46px; border: 6px solid #ffc247; border-radius: 50%; box-shadow: 0 0 0 2px #2b1a22, inset 0 0 0 2px #2b1a22; opacity: .9; }
@@ -118,6 +120,8 @@
 /* Celular deitado: telas em duas colunas ou enxutas, sem passar da altura e fora do recorte. */
 @media (max-height: 500px) and (orientation: landscape) {
     #game-screen[data-game="skate"] :is(.hud-btn) { width: 42px; height: 42px; }
+    #game-screen.is-3d[data-game="skate"] .runner-controls .turbo-control { width: 66px; min-width: 66px; height: 66px; }
+    #game-screen.is-3d[data-game="skate"] .runner-controls .turbo-control small { font-size: 10px; }
     #game-screen[data-game="skate"] .r3-progress { top: calc(60px + env(safe-area-inset-top)); left: 50%; right: auto; width: 200px; margin-left: -100px; height: 6px; }
     #game-screen[data-game="skate"] .r3-stage { top: calc(69px + env(safe-area-inset-top)); font-size: 11px; }
     #game-screen[data-game="skate"] .tutorial-content p { font-size: 15px; line-height: 1.35; }
