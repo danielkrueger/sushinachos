@@ -407,20 +407,17 @@ async function buildPublicCampaign(row, now) {
 async function issueCouponRow(client, campaignId, playerId, couponValidDays) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = couponsLib.generateCouponCode();
-    try {
-      const result = await client.query(
-        `INSERT INTO coupons (code, campaign_id, player_id, expires_at)
-         VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)
-         RETURNING id, code, campaign_id, player_id, status, issued_at, expires_at`,
-        [code, campaignId, playerId, String(couponValidDays)]
-      );
-      return result.rows[0];
-    } catch (e) {
-      if (e.code === '23505' && attempt < 4) continue;
-      throw e;
-    }
+    // Um erro de código repetido cancelaria a transação da partida inteira; DO NOTHING deixa tentar outro.
+    const result = await client.query(
+      `INSERT INTO coupons (code, campaign_id, player_id, expires_at)
+       VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)
+       ON CONFLICT (code) DO NOTHING
+       RETURNING id, code, campaign_id, player_id, status, issued_at, expires_at`,
+      [code, campaignId, playerId, String(couponValidDays)]
+    );
+    if (result.rows.length) return result.rows[0];
   }
-  return null;
+  throw new Error('não foi possível gerar um código de cupom livre');
 }
 
 async function tryIssueCoupon(client, campaign, playerId) {
