@@ -22,7 +22,7 @@ const ChefJohnGames = (() => {
     let playElapsed = 0;         // seconds of actual gameplay (paused/tutorial time excluded)
     let lastPlayerName = '';     // remembered ranking name, own localStorage key
     let pendingRanking = null;   // { duration, play } captured at game over; play is what the server receives
-    let rankingGame = 'catcher';
+    let rankingGame = 'runner';
     let rankingPeriod = 'all';
     let quitTracked = false;       // game_quit is sent at most once per play
     let trackedDeliveryStage = -1; // runner stage already reported as runner_delivery
@@ -35,7 +35,8 @@ const ChefJohnGames = (() => {
     let held = false;              // celular em pé num jogo de tela deitada: nada anda até ele voltar
     let releaseTimer = null;
     const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
-    let hasMusic = false;          // a partida atual (corrida 3D) tem música
+    let flat = false;              // o 3D do Ninja falhou: esta partida segue em 2D
+    let hasMusic = false;          // a partida atual (jogo 3D) tem música
     let musicMoment = '', musicPace = 'normal';
     let gameOverAt = 0;            // instante em que a tela de fim de jogo abriu
     let runnerTicket = 0;          // descarta a espera de um cenário quando o jogador já saiu ou trocou de modo
@@ -61,20 +62,22 @@ const ChefJohnGames = (() => {
     }
 
     // Jogos com cenário 3D, montado por js/3d/boot.js.
-    const is3D = type => type === 'runner' || type === 'skate';
+    const is3D = type => type === 'runner' || type === 'skate' || type === 'ninja' && !flat;
+    // Jogos que o servidor refaz (lib/runner-replay.js): partem da semente dele e enviam as ações, não os pontos.
+    const isReplayed = type => type === 'runner' || type === 'skate';
 
-    // Shared payload for play events; the 3D games also report the stage reached.
+    // Shared payload for play events; the replayed games also report the stage reached.
     function playStats(score) {
         const data = {
             game: currentGameType,
             score: Math.max(0, Math.floor(score ?? currentGame?.score ?? 0)),
             duration: Math.round(playElapsed * 10) / 10
         };
-        if (is3D(currentGameType) && currentGame) data.stage = currentGame.stage + 1;
+        if (isReplayed(currentGameType) && currentGame) data.stage = currentGame.stage + 1;
         return data;
     }
 
-    // End of a play: the 3D run adds its graphics level and frame rate.
+    // End of a play: 3D games add their graphics level and frame rate.
     function endStats(score) {
         return { ...playStats(score), ...currentGame?.detail?.() };
     }
@@ -115,7 +118,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Um corte de mestre, uma chuva de sushis!\n\nDeslize o dedo na tela como uma lâmina para fatiar sushis, sashimis e temakis no ar.\nCorte várias comidas no mesmo golpe: combo até 4×!\n⚠️ Não corte: 🍽️ pratos vazios e 🥛 copos.\n\nVocê tem 3 vidas. Comida boa não pode cair!'
+                text: 'Deslize o dedo para cortar. Vários de uma vez: até 4×!\nDeixou cair, perde vida. Cortou prato ou copo, acabou!'
             }
         },
         desktop: {
@@ -137,7 +140,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Um corte de mestre, uma chuva de sushis!\n\nClique e arraste o mouse pressionado para fatiar sushis, sashimis e temakis no ar.\nCorte várias comidas no mesmo golpe: combo até 4×!\n⚠️ Não corte: 🍽️ pratos vazios e 🥛 copos.\n\nVocê tem 3 vidas. Comida boa não pode cair!'
+                text: 'Clique e arraste para cortar. Vários de uma vez: até 4×!\nDeixou cair, perde vida. Cortou prato ou copo, acabou!'
             }
         }
     };
@@ -187,6 +190,8 @@ const ChefJohnGames = (() => {
         document.getElementById('rotate-menu-btn').addEventListener('click', quitToMenu);
         if (testSkate) startGame('skate');
         else if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
+        // e para o Sushi Ninja: /?ninja=3d
+        else if (new URLSearchParams(location.search).get('ninja') === '3d') startGame('ninja');
     }
 
     // /?clima=1 a 4 abre a corrida direto naquele clima, e /?chegada=1 a 4, a 120 m do fim dele. Não valem pontos. Só no servidor de desenvolvimento,
@@ -487,7 +492,7 @@ const ChefJohnGames = (() => {
         if (finished) { handleGameOverKey(e); return; }
         if (!currentGame || tutorial || held) return;
         if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
-        if (e.repeat && is3D(currentGameType)) return;
+        if (e.repeat && isReplayed(currentGameType)) return;
         if (e.key === 'Escape') {
             if (isPaused) resumeGame();
             else pauseGame();
@@ -505,21 +510,21 @@ const ChefJohnGames = (() => {
         if (window.ChefJohnAudio) window.ChefJohnAudio.unlock();
         currentGameType = gameType;
         tutorial = true;
-        needsReload = false;
+        needsReload = flat = false;
         track('game_start', { game: gameType });
         showScreen('game');
         screens.game.dataset.game = gameType;
         fillTutorial(gameType);
         document.getElementById('tutorial-overlay').classList.remove('hidden');
-        document.getElementById('runner-controls').classList.toggle('hidden', !is3D(gameType));
+        document.getElementById('runner-controls').classList.toggle('hidden', !isReplayed(gameType));
         setStartButton(false);
-        useNotch(gameType === 'skate');
+        useNotch(gameType === 'skate' || gameType === 'ninja' && is3D('ninja'));
         checkOrientation();
         if (is3D(gameType)) prepareRunner();
         else actuallyStartGame();
     }
 
-    // O skate ocupa a tela até as bordas e desvia do recorte pelo CSS; os outros jogos seguem dentro da área segura.
+    // O skate e o Ninja 3D ocupam a tela até as bordas e desviam do recorte pelo CSS; os outros jogos seguem dentro da área segura.
     function useNotch(on) {
         const meta = document.querySelector('meta[name="viewport"]'), plain = meta.content.replace(', viewport-fit=cover', '');
         meta.content = on ? plain + ', viewport-fit=cover' : plain;
@@ -570,10 +575,11 @@ const ChefJohnGames = (() => {
         document.querySelector('.tutorial-content').classList.toggle('loading', waiting); // css/3d.css
     }
 
-    // O cenário da corrida é montado com o loading na tela de abertura.
+    // O cenário é montado com o loading na tela de abertura.
     async function prepareRunner() {
         const run3d = window.SushinachosRun3D, ticket = ++runnerTicket, game = currentGameType;
         fillTutorial(game);
+        document.querySelector('.runner-loading').firstChild.data = game === 'ninja' ? 'Montando o jardim…' : 'Montando a orla…';
         if (stage3d && stage3d.game !== game) stage3d = null; // o boot desfaz o cenário do outro jogo
         if (!stage3d) {
             cancelAnimationFrame(animationFrameId);
@@ -585,6 +591,7 @@ const ChefJohnGames = (() => {
             if (ticket !== runnerTicket || !tutorial || currentGameType !== game) return;
             if (stage) stage3d = stage;
             setStartButton(false);
+            if (!stage && game === 'ninja') { playFlat(); return; }
             if (!stage) { showRunnerProblem(); return; }
         }
         actuallyStartGame();
@@ -596,7 +603,7 @@ const ChefJohnGames = (() => {
         document.getElementById('tutorial-title').textContent = currentGameType === 'skate' ? 'O skate não abriu' : 'A corrida não abriu';
         document.getElementById('tutorial-text').textContent = supported
             ? 'O cenário não carregou. Confira a internet e tente de novo.'
-            : 'Este aparelho ou navegador não consegue mostrar a corrida em 3D. Atualize o navegador ou jogue o Pega e o Ninja, que funcionam normalmente.';
+            : 'Este aparelho ou navegador não consegue mostrar a corrida em 3D. Atualize o navegador ou jogue o Sushi Ninja, que funciona normalmente.';
         document.getElementById('tutorial-start-btn').textContent = supported ? 'Tentar de novo' : 'Voltar ao menu';
     }
 
@@ -621,7 +628,25 @@ const ChefJohnGames = (() => {
         if (!tutorial && !isPaused) pauseGame();
         cancelAnimationFrame(animationFrameId);
         currentGame = null;
-        if (tutorial) { old.destroy(); showRunnerProblem(); } else rebuildRunner(old);
+        if (currentGameType === 'ninja') playFlat(old);
+        else if (tutorial) { old.destroy(); showRunnerProblem(); } else rebuildRunner(old);
+    }
+
+    // Sem 3D, o Ninja segue na versão 2D: do começo, ou de onde a partida estava, em pausa.
+    function playFlat(old) {
+        flat = true;
+        useNotch(false);
+        if (!old || tutorial) { old?.destroy(); actuallyStartGame(); return; }
+        hasMusic = false;
+        if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(false);
+        screens.game.classList.remove('is-3d');
+        const size = getCanvasLogicalSize(), game = new PizzaNinjaGame(canvas, size.width, size.height, handleGameOver);
+        for (const key of Object.keys(new NinjaRules(1, 1, null))) if (!['w', 'h', 'onGameOver'].includes(key)) game[key] = old[key];
+        const seen = old.detail?.();
+        game.detail = () => ({ ...seen, detail_end: '2d' });
+        old.destroy();
+        currentGame = game;
+        resizeCanvas();
     }
 
     // Monta outro cenário com a partida pausada e continua de onde ela estava; se não der, a partida termina valendo os pontos feitos.
@@ -667,14 +692,15 @@ const ChefJohnGames = (() => {
             });
             apiSession = session;
         }
-        const running = is3D(currentGameType);
-        waitingSeed = running && Boolean(apiSession);
+        const running = is3D(currentGameType), replayed = isReplayed(currentGameType);
+        waitingSeed = replayed && Boolean(apiSession);
         screens.game.classList.toggle('is-3d', running);
         resizeCanvas();
         const size = getCanvasLogicalSize();
         const Game = { catcher: PizzaCatcherGame, ninja: PizzaNinjaGame }[currentGameType];
         currentGame = running ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
-        if (running) plantRun();
+        if (flat) currentGame.detail = () => ({ detail_start: '2d', detail_end: '2d', detail_changes: 0 });
+        if (replayed) plantRun();
         else currentGame.start();
         hasMusic = running;
         musicMoment = '';
@@ -789,7 +815,7 @@ const ChefJohnGames = (() => {
     function updateRunnerTurboUI() {
         const btn = document.getElementById('runner-turbo');
         if (!btn) return;
-        const runner = is3D(currentGameType) && currentGame, skate = currentGameType === 'skate';
+        const runner = isReplayed(currentGameType) && currentGame, skate = currentGameType === 'skate';
         const left = runner ? currentGame[skate ? 'boost' : 'turboTime'] : 0;
         const active = left > 0;
         const cooldown = runner ? currentGame[skate ? 'boostWait' : 'turboCooldown'] : 0;
@@ -833,7 +859,7 @@ const ChefJohnGames = (() => {
         const duration = Math.round(playElapsed * 10) / 10;
         track('game_over', endStats(score));
         const counts = !(currentGameType === 'skate' ? testSkate : currentGameType === 'runner' && testStage !== null);
-        const proof = is3D(currentGameType) ? currentGame.report() : { score, duration };
+        const proof = isReplayed(currentGameType) ? currentGame.report() : { score, duration };
         pendingRanking = counts ? { duration, play: { game: currentGameType, ...proof } } : null;
 
         // Best score
@@ -879,7 +905,7 @@ const ChefJohnGames = (() => {
 
     function openRanking(initialGame) {
         showScreen('ranking');
-        rankingGame = initialGame || currentGameType || rankingGame || 'catcher';
+        rankingGame = initialGame || currentGameType || rankingGame;
         updateRankingTabsUI();
         loadRanking();
     }
@@ -957,7 +983,7 @@ const ChefJohnGames = (() => {
         document.getElementById('gameover-overlay').classList.add('hidden');
         if (currentGame && currentGame.destroy) currentGame.destroy();
         currentGame = null;
-        // O cenário caiu na tela de fim de jogo: abre a corrida do começo, com o tutorial.
+        // O cenário caiu na tela de fim de jogo: abre o jogo do começo, com o tutorial.
         if (is3D(currentGameType) && !stage3d) { finished = false; startGame(currentGameType); return; }
         finished = false;
         checkOrientation();
@@ -977,6 +1003,7 @@ const ChefJohnGames = (() => {
         apiSession = null;
         hasMusic = false;
         if (window.ChefJohnAudio) window.ChefJohnAudio.prepareMusic(false);
+        useNotch(false);
         tutorial = false;
         finished = false;
         isPaused = false;

@@ -26,7 +26,10 @@ test('every picture of the home page exists, and the scroll run never touches th
 });
 test('games come before the promotions, and every clickable card shows a button with words',()=>{
  assert.ok(html.indexOf('id="games-title"')<html.indexOf('id="campaigns-strip"'));
- assert.equal(html.match(/<span class="game-play">Jogar<\/span>/g).length,4);
+ const shown=html.replace(/<!--[\s\S]*?-->/g,'');
+ assert.deepEqual([...shown.matchAll(/<button class="game-btn[^"]*" data-game="(\w+)"/g)].map(m=>m[1]),['runner','skate','ninja']);
+ assert.deepEqual([...shown.matchAll(/data-ranking-game="(\w+)"/g)].map(m=>m[1]),['runner','skate','ninja']);
+ assert.equal(shown.match(/<span class="game-play">Jogar<\/span>/g).length,3);
  assert.match(fs.readFileSync('js/main.js','utf8'),/'Ver regras'/);
 });
 test('the statistics script is on the page and only sends from the published addresses',()=>{

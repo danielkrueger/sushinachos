@@ -181,3 +181,33 @@ test('the skate changes song without stopping, and a won play keeps its jingle',
  assert.deepEqual(step({}),['start dia']);assert.deepEqual(step({stage:2}),['change noite']);assert.deepEqual(step({state:'arriving'}),['chega 4']);
  assert.match(main,/won = currentGameType === 'skate' && !currentGame\?\.hitObject;\s+if \(window\.ChefJohnAudio && !won\)/);
 });
+
+// ---- Sushi Ninja em 3D ----
+async function slicing(){const a=audio();a.api.unlock();a.api.prepareMusic(true,'ninja');await a.settle();await a.settle();await a.settle();a.api.startMusic('ninja');return a;}
+test('the ninja song plays its opening once and repeats exactly the recorded stretch',async()=>{
+ const a=await slicing(),[song]=a.music('ninja');
+ assert.deepEqual([song.loop,song.loopStart,song.loopEnd],[true,22.141854,118.141854]);assert.deepEqual(song.started,[0,0]);assert.deepEqual(song.to.to.gain.ramps,[]);
+});
+test('the ninja game loads only its two files, never a faster take, and the run never loads them',async()=>{
+ const asked=async song=>{const files=[],window={OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
+  vm.runInNewContext(fs.readFileSync('js/audio.js','utf8'),{window,console,Math,Set,navigator:{},localStorage:{getItem:()=>null},fetch:async url=>{files.push(url);return {ok:true,arrayBuffer:async()=>url};}});
+  assert.deepEqual(files,[]);await window.ChefJohnAudio.prepareMusic(true,song);return files.map(f=>f.replace('assets/audio/','').replace('.m4a',''));};
+ assert.deepEqual(await asked('ninja'),['ninja','ninja-derrota']);
+ assert.deepEqual(await asked('corrida'),['corrida','chegada','fim-de-jogo','corrida-turbo','seaside','seaside-turbo']);
+ assert.ok(fs.existsSync('assets/audio/ninja.m4a')&&fs.existsSync('assets/audio/ninja-derrota.m4a')&&!fs.existsSync('assets/audio/ninja-turbo.m4a'));
+});
+test('the ninja music stops at the end, its own jingle plays once, and a new match silences it',async()=>{
+ const a=await slicing();a.api.crashMusic();
+ assert.ok(Math.abs(a.music('ninja')[0].stopped-10.35)<1e-6);assert.deepEqual(a.music('ninja-derrota')[0].started,[10.25]);assert.equal(a.music('fim-de-jogo').length,0);
+ a.api.play('gameover');assert.equal(a.music('ninja-derrota').length,1);
+ a.api.prepareMusic(true,'ninja');assert.equal(a.music('ninja-derrota')[0].stopped,10.25);
+ await a.settle();a.api.startMusic('ninja');assert.deepEqual(a.music('ninja')[1].started,[0,0]);
+});
+test('pausing the ninja game keeps the same voice, so the song goes on from the same point',async()=>{
+ const a=await slicing();a.api.pause();assert.equal(a.contexts[0].state,'suspended');a.api.unlock();assert.equal(a.contexts[0].state,'running');
+ assert.equal(a.music('ninja').length,1);assert.equal(a.music('ninja')[0].stopped,null);
+});
+test('effects brought by a game join the others without changing them',async()=>{
+ const a=await slicing(),seen=[];a.api.addEffects({novo:(kit,value)=>seen.push([Object.keys(kit).join(),value])});
+ a.api.play('novo',3);assert.deepEqual(seen,[['ctx,out,tone,vibrate',3]]);const beeps=a.beeps();a.api.play('coin');assert.equal(a.beeps(),beeps+2);
+});

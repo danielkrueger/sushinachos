@@ -17,14 +17,16 @@ window.ChefJohnAudio = (() => {
         corrida: { loopStart: 2.887833, loopEnd: 92.887833 },
         seaside: { loopStart: 10.6, loopEnd: 78.1 },
         skate: { loopStart: 40.386, loopEnd: 91.586 },
-        'skate-noite': { loopStart: 12.447854, loopEnd: 94.733563 }
+        'skate-noite': { loopStart: 12.447854, loopEnd: 94.733563 },
+        ninja: { loopStart: 22.141854, loopEnd: 118.141854 }
     };
-    // O som de cada jogo com música. crash: saída da música e espera até a vinheta, que entra quando o som da queda acaba.
+    // O som de cada jogo com música. turbo: existem versões aceleradas; crash: saída da música e espera até a vinheta, que entra quando o som da queda acaba.
     // finale: o acorde final da vitória, aos 2,6 s do arquivo, cai com o mascote de braços erguidos, 0,4 s depois de parar.
     const KITS = {
         runner: { songs: ['corrida', 'seaside'], turbo: true, jingles: { arrival: 'chegada', gameover: 'fim-de-jogo' }, crash: [CRASH_FADE, GAMEOVER_DELAY] },
         // Sem versão acelerada, e a segunda música só baixa quando o clima pede (changeMusic).
-        skate: { songs: ['skate', 'skate-noite'], turbo: false, jingles: { arrival: 'skate-vitoria', gameover: 'skate-derrota' }, crash: [0.25, 0.35], finale: 0.4 - 2.6 }
+        skate: { songs: ['skate', 'skate-noite'], turbo: false, jingles: { arrival: 'skate-vitoria', gameover: 'skate-derrota' }, crash: [0.25, 0.35], finale: 0.4 - 2.6 },
+        ninja: { songs: ['ninja'], turbo: false, jingles: { gameover: 'ninja-derrota' }, crash: [CRASH_FADE, GAMEOVER_DELAY] }
     };
     const CHANGE_FADE = 1.8;                          // passagem entre duas músicas quando o clima muda no meio da partida
     const MUTE_KEY = 'sushinachosMuted';
@@ -141,9 +143,15 @@ window.ChefJohnAudio = (() => {
         } catch (_) { /* vibration is optional */ }
     }
 
-    function play(name) {
+    // Efeitos que um jogo traz no próprio código (js/3d/ninja-sounds.js).
+    const extras = {};
+
+    function play(name, value) {
         try {
-            if (name === 'coin') {
+            if (extras[name]) {
+                const ctx = ensureContext();
+                if (ctx) extras[name]({ ctx, out: master, tone, vibrate }, value);
+            } else if (name === 'coin') {
                 tone(660, .09, 'sine', .28);
                 tone(990, .13, 'sine', .22, .07);
             } else if (name === 'slice') {
@@ -374,7 +382,7 @@ window.ChefJohnAudio = (() => {
     }
 
     return {
-        play, roll, unlock, pause, setMuted, isMuted: () => muted,
+        play, addEffects: more => { Object.assign(extras, more); }, roll, unlock, pause, setMuted, isMuted: () => muted,
         prepareMusic, startMusic, changeMusic, stopMusic, songs: SONGS,
         // Sem a vinheta, a música some ao longo de toda a freada.
         arriveMusic: braking => {

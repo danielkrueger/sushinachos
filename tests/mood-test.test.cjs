@@ -21,7 +21,7 @@ test('a mood test run never becomes points, a record or a submitted play',()=>{
  const body=main.match(/function handleGameOver\(score\) \{[\s\S]*?\r?\n    \}/)[0];
  const run=(testStage,game='runner',testSkate=null)=>{
   const sent=[],el=()=>({style:{},classList:{remove(){}},focus(){}});
-  const s={testStage,testSkate,is3D:g=>g==='runner'||g==='skate',finished:false,isPaused:false,window:{},currentGameType:game,currentGame:{report:()=>({rules:1,steps:360,actions:''})},bestScores:{[game]:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
+  const s={testStage,testSkate,isReplayed:g=>g==='runner'||g==='skate',finished:false,isPaused:false,window:{},currentGameType:game,currentGame:{report:()=>({rules:1,steps:360,actions:''})},bestScores:{[game]:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
    cancelAnimationFrame(){},track(){},endStats(){},saveData(){},updatePointsDisplay(){},performance:{now:()=>0},document:{getElementById:el},handlePostGamePlayerFlow:n=>sent.push(n)};
   vm.createContext(s);vm.runInContext(body+';handleGameOver(300)',s);
   return [s.totalPoints,s.bestScores[game],s.pendingRanking&&JSON.parse(JSON.stringify(s.pendingRanking)),sent[0]];

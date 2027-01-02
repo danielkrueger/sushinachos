@@ -2,7 +2,7 @@
 window.SushinachosRun3D = (() => {
     // Sempre automático; ?graficos=alta, media ou baixa fixa um nível, para testar.
     const asked = new URLSearchParams(location.search).get('graficos'), quality = ['alta', 'media', 'baixa'].includes(asked) ? asked : 'auto';
-    const STAGES = { runner: () => import('./game.js'), skate: () => import('./skate.js') };
+    const STAGES = { runner: () => import('./game.js'), skate: () => import('./skate.js'), ninja: () => import('./ninja.js') };
     let able = null, loading = null, current = null;
 
     function supported() {
@@ -25,7 +25,7 @@ window.SushinachosRun3D = (() => {
                     host, quality,
                     onLost: () => { if (current === game) loading = null; onLost(); }
                 }));
-                loading = attempt.catch(error => { console.error('Corrida 3D indisponível:', error); if (current === game) loading = null; return null; });
+                loading = attempt.catch(error => { console.error('Cenário 3D indisponível:', error); if (current === game) loading = null; return null; });
             }
             // Rede lenta não prende ninguém na espera: o cenário que chegar depois serve para a próxima tentativa.
             return Promise.race([loading, new Promise(resolve => setTimeout(resolve, 25000, null))]);
