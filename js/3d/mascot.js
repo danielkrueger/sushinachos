@@ -2,6 +2,7 @@
 // Contrato usado pelo resto da cena (um .glb só precisa cumprir o mesmo):
 //   createMascot() => { root: Object3D, pose(name, phase, time, dt, turn), heat(k) }
 //   turn gira só o tronco, em radianos (olhar para trás); heat avermelha a massa, de 0 a 1 (pimenta).
+//   addPoses(rig) => { nome: função } acrescenta poses de outro jogo sem mexer nestas; as do skate ficam em skater.js.
 //   poses: idle, run, jump, slide, fall, drop, cheer. phase é a passada na corrida e o progresso (0..1) nas demais.
 // Origem entre os pés, 1 unidade = 1 metro, rosto voltado para +Z, 2 m de altura com o chapéu.
 import * as THREE from 'three';
@@ -161,7 +162,7 @@ function mergeBones(root) {
     }
 }
 
-export function createMascot() {
+export function createMascot(addPoses) {
     const chip = tex.nacho();
     const std = (color, roughness, extra) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
     const M = {
@@ -351,6 +352,7 @@ export function createMascot() {
             return 0.25;
         }
     };
+    if (addPoses) Object.assign(poses, addPoses({ hips, body, arms, legs, knot, HIP }));
 
     // Ao trocar de pose, parte de onde o corpo estava e chega na nova em FADE segundos.
     const FADE = 0.13, joints = [hips, body, ...arms.flatMap(a => [a.shoulder, a.elbow, a.hand, a.fingers]), ...legs.flatMap(l => [l.hip, l.knee, l.ankle])];

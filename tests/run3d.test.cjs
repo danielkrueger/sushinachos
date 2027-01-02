@@ -26,7 +26,7 @@ test('the 3D runner only draws: it inherits the rules and overrides none of them
 });
 test('a live run can move to a rebuilt scene with its state',()=>{
  const main=fs.readFileSync('js/main.js','utf8');
- const skipped=JSON.parse(main.match(/Object\.keys\(new RunnerRules\(1, 1, null\)\)\) if \(!(\[.*?\])/)[1].replaceAll("'",'"'));
+ const skipped=JSON.parse(main.match(/Object\.keys\(new Rules\(1, 1, null\)\)\) if \(!(\[.*?\])/)[1].replaceAll("'",'"'));
  const scope={Math};vm.createContext(scope);vm.runInContext(fs.readFileSync('js/pizza-runner.js','utf8')+';this.Rules=RunnerRules',scope);
  const keys=Object.keys(new scope.Rules(1,1,null));
  for(const key of skipped)assert.ok(keys.includes(key),key);
@@ -48,7 +48,7 @@ test('Three.js is vendored at a fixed version, without a CDN',()=>{
  for(const file of own)assert.doesNotMatch(fs.readFileSync(file,'utf8'),/https?:\/\//,file);
 });
 test('the 3D canvas leaves its visibility to the stylesheet, so it never covers the other games',()=>{
- assert.match(fs.readFileSync('js/3d/game.js','utf8'),/canvas\.style\.display = ''/);
+ assert.match(fs.readFileSync('js/3d/view.js','utf8'),/canvas\.style\.display = ''/);
  assert.match(fs.readFileSync('css/3d.css','utf8'),/^\.r3-canvas, \.r3-hud \{ display: none; \}/m);
 });
 async function guided(objects,change={}){

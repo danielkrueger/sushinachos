@@ -36,13 +36,35 @@ export function createGuide() {
     };
 }
 
+// Gestos do skate: um toque no primeiro vão e no primeiro obstáculo; dois no primeiro vão largo.
+export function createSkateGuide() {
+    const learned = new Set(); let watching = null;
+    return rules => {
+        if (rules.state !== 'playing' || rules.intro) return null;
+        // Passou pelo que estava na frente: aprendeu.
+        if (watching && rules.x > watching.end) { learned.add(watching.way); watching = null; }
+        if (!watching) {
+            rules.platforms.forEach((p, i) => {
+                const next = rules.platforms[i + 1], edge = p.x + p.width, o = p.obstacle;
+                if (watching) return;
+                if (o && o.x - 30 > rules.x && !learned.has('tap') && (o.x - 30 - rules.x) / rules.speed < WARN) watching = { way: 'tap', x: o.x - 30, end: o.x + 30 };
+                else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.speed < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
+            });
+        }
+        if (!watching || watching.way === 'tap' && !rules.grounded) return null;
+        // No ar, sobre o vão largo, o segundo toque é pedido no alto do primeiro salto.
+        if (!rules.grounded) return rules.jumps < 2 ? { way: 'twice', now: rules.velocity < 120 } : null;
+        return { way: watching.way, now: (watching.x - rules.x) / rules.speed < 0.3 };
+    };
+}
+
 const HAND = `<svg class="r3-trail" viewBox="0 0 60 96"><path d="M12 84 30 66l18 18M12 56l18-18 18 18M12 28l18-18 18 18"/></svg>
 <svg class="r3-hand" viewBox="0 0 64 82"><path d="M22 11a7 7 0 0 1 14 0v23a6 6 0 0 1 11 2 6 6 0 0 1 10 4v16c0 13-8 21-20 21h-4c-8 0-12-4-16-10L6 51c-3-5 3-10 8-6l8 7z"/><path d="M36 34v12M47 37v10"/></svg>`;
 const KEY = `<div class="r3-key"><svg viewBox="0 0 40 40"><path d="M20 33V8M9 19 20 8l11 11"/></svg></div>`;
 
 // Mãozinha em tela de toque, tecla de seta no computador.
-export function createHint(hud, touch) {
-    const box = document.createElement('div'), guide = createGuide();
+export function createHint(hud, touch, guide = createGuide()) {
+    const box = document.createElement('div');
     box.className = 'r3-hint'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = touch ? HAND : KEY; hud.append(box);
     return (rules, x, y) => {
         const hint = guide(rules);
