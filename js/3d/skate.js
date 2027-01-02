@@ -1,11 +1,12 @@
 // Nacho no Skate: desenha o estado de SkateRules (js/skate-rules.js) visto de lado. Regra e colisão ficam lá; telas e pontuação, em js/main.js.
 import * as THREE from 'three';
 import { createView, contactShadow } from './view.js';
-import { createSky, createLights, applyMood, turnSky, shared, MOODS, SUN_LIGHT } from './atmosphere.js';
+import { createSky, createLights, turnSky, shared, MOODS, SUN_LIGHT } from './atmosphere.js';
+import { createClimate } from './climate.js';
 import { CHUNK, createMaterials, createSea, createHills, createObjects, createRestaurant } from './shore.js';
 import { UNIT, TOP, PIT, createPieces, createBeach, createOffshore } from './promenade.js';
 import { createSkater } from './skater.js';
-import { createEffects, createWind } from './effects.js';
+import { createEffects, createWind, createRain, createStorm } from './effects.js';
 import { createGlare } from './sunrays.js';
 import { createHint, createSkateGuide } from './hints.js';
 
@@ -13,6 +14,8 @@ const { lerp, smoothstep, damp, degToRad, clamp } = THREE.MathUtils;
 const FOV = 28, SKY = degToRad(-52); // o céu gira para o sol ficar sobre o mar, na frente da câmera lateral
 const SHIFT = 380; // o mar e a espuma foram feitos para quem olha ao longo da praia: aqui o meio deles vem para a frente da câmera
 const STRING = 24; // um varal de bandeirinhas a cada tantos metros
+// O que cada fase traz de novo, dito quando ela começa.
+const NEWS = ['', 'Gaivota no alto: não salte!', 'Abaixe nas lanternas, salte a fogueira!', 'Cuidado: a poça escorrega!'];
 const HUD = `<div class="r3-progress" aria-hidden="true"><i></i></div><p class="r3-stage"></p><p class="r3-toast" role="status"></p>`;
 
 export async function createStage({ host, quality, onLost }) {
@@ -28,7 +31,7 @@ export async function createStage({ host, quality, onLost }) {
     hills.children[1].visible = false; sea.group.children[1].geometry.translate(0, 0, -250);
     sea.group.matrixAutoUpdate = false; sea.group.matrix.makeTranslation(0, 0, SHIFT); sea.group.matrixWorldNeedsUpdate = true;
     const fine = view.level === 'alta', materials = createMaterials(); await breathe();
-    const pieces = createPieces(materials, fine, SkateRules.RAMP), coins = createObjects(materials, fine, ['coin']).coin, pools = [...Object.values(pieces), coins]; await breathe();
+    const pieces = createPieces(materials, fine, SkateRules.RAMP, SkateRules.PUDDLE), coins = createObjects(materials, fine, ['coin']).coin, pools = [...Object.values(pieces), coins]; await breathe();
     const beaches = []; for (let i = 0; i < 4; i++) { beaches.push(createBeach(materials, i, fine)); await breathe(); }
     const bare = [createBeach(materials, 9, fine, true)]; bare.push(bare[0].clone(), bare[0].clone());
     const offshore = createOffshore(materials, fine), home = createRestaurant(materials); await breathe();
@@ -37,23 +40,34 @@ export async function createStage({ host, quality, onLost }) {
     const ground = new THREE.Mesh(new THREE.BoxGeometry(35, 2, 13), materials.matte); ground.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(24 * 3).fill(0.55), 3)); ground.geometry.setAttribute('anchor', new THREE.Float32BufferAttribute(new Array(48).fill(0), 2)); ground.position.set(-4, -0.99, -2); home.root.add(ground);
 
     // Poeira, faíscas e confete nascem na altura do calçadão.
-    const air = new THREE.Group(); air.position.y = TOP; const effects = createEffects(air), wind = createWind(air);
+    const air = new THREE.Group(); air.position.y = TOP; const effects = createEffects(air), wind = createWind(air), rain = createRain(scene), storm = createStorm(scene, renderer, calm);
     const skater = createSkater(), rider = new THREE.Group(), shade = contactShadow(); shade.scale.set(0.8, 1, 1.15);
     rider.rotation.y = Math.PI / 2; rider.add(skater.root);
     scene.add(...pools.map(p => p.group), ...beaches, ...bare, offshore, home.root, air, rider, shade);
 
-    const mood = MOODS[0];
     view.wire({ sun, glare });
     lights.fill.position.set(14, 7, 5);
 
-    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, gust = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, step = 0;
+    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, gust = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, notice = 0;
     function resize(w, h) { width = w; height = h; view.resize(w, h); effects.scale.value = h * renderer.getPixelRatio() * 2; }
 
     // ---- Cenário ----
     const matrix = new THREE.Matrix4(), spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), size = new THREE.Vector3(1, 1, 1), right = new THREE.Vector3(), over = new THREE.Vector3();
-    const along = new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2), still = new THREE.Quaternion();
+    const along = new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2), still = new THREE.Quaternion(), turn = new THREE.Quaternion(), bend = new THREE.Euler();
     const put = (pool, z, y = TOP, x = 0, stretch = 1, turn = still) => pool.put(matrix.compose(place.set(x, y, z), turn, size.set(1, 1, stretch)));
-    const MODEL = { rock: 'rock', bench: 'bench', barrier: 'barrier', works: 'pile', scaffold: 'scaffold', flags: 'flags' };
+    const MODEL = { rock: 'rock', bench: 'bench', barrier: 'barrier', works: 'pile', scaffold: 'scaffold', flags: 'flags', lanterns: 'lanterns', fire: 'fire', puddle: 'puddle' };
+    const pin = (pool, z, y, turn, tall = 1) => pool.put(matrix.compose(place.set(0, y, z), turn, size.set(1, tall, 1)));
+    function placeObstacle(p, z) {
+        const { kind, x } = p.obstacle, away = x - rules.x, far = Math.max(0, Math.abs(away) - 60) * Math.sign(away); // perto do mascote, tudo está onde as regras dizem
+        if (kind === 'gull') { // vem planando ao encontro dele e desce até a altura do salto
+            const fly = z - far * 0.35 * UNIT, y = TOP + 2.84 + Math.abs(far) * 0.0035 + (far ? Math.sin(time * 2.2 + x) * 0.06 : 0), beat = Math.sin(time * 9 + x) * 0.65 + 0.25;
+            pin(pieces.gull, fly, y, turn.identity()); for (const s of [0, Math.PI]) pin(pieces.wing, fly, y, turn.setFromEuler(bend.set(0, s, beat, 'YXZ')));
+        } else if (kind === 'parasol') { // rola com o vento na direção dele, sem passar da beira do piso
+            const roll = Math.min(Math.max(far * 0.5, p.width * -0.5), p.width * 0.34) * UNIT;
+            pin(pieces.parasol, z - roll, TOP + 0.5, turn.setFromEuler(bend.set(-roll / 0.48 + time * 1.5, 0, 0)));
+        } else put(pieces[MODEL[kind]], z);
+        if (kind === 'fire') pin(pieces.flame, z, TOP + 0.1, still, 1 + Math.sin(time * 13 + x) * 0.09 + Math.sin(time * 21) * 0.05);
+    }
     function placeWorld() {
         const at = x => -(x - rules.x) * UNIT, d = rules.x * UNIT, finish = at(rules.finish());
         for (const p of pools) p.begin();
@@ -65,7 +79,7 @@ export async function createStage({ host, quality, onLost }) {
             if (p.gap) { put(pieces.start, z1); put(pieces.rubble, z1 + p.gap * UNIT / 2, PIT); }
             if (next) { put(pieces.edge, z2); if (next.wide && !p.ramp) put(pieces.sign, z2 + 1.1); }
             if (p.ramp) put(pieces.ramp, z2 + SkateRules.RAMP.width * UNIT);
-            if (p.obstacle) put(pieces[MODEL[p.obstacle.kind]], at(p.obstacle.x));
+            if (p.obstacle) placeObstacle(p, at(p.obstacle.x));
             if (p.coin && !p.coin.taken) coins.put(matrix.compose(place.set(0, TOP + p.coin.height * UNIT, at(p.coin.x)), spin.setFromAxisAngle(up, Math.PI / 2 + Math.sin(time * 2.6 + p.coin.x) * 0.75), size.setScalar(1.25)));
         });
         // Trechos perto do restaurante ficam sem enfeites: a fachada entra no lugar deles.
@@ -92,7 +106,7 @@ export async function createStage({ host, quality, onLost }) {
     // Segundos até o próximo vão ou obstáculo; jumping: só o que pede salto.
     function ahead(jumping) {
         let near = Infinity;
-        rules.platforms.forEach((p, i) => { if (p.obstacle && p.obstacle.x > rules.x && !(jumping && SkateRules.HANGING[p.obstacle.kind])) near = Math.min(near, p.obstacle.x - 30 - rules.x); const end = p.x + p.width; if (!p.ramp && rules.platforms[i + 1] && end > rules.x) near = Math.min(near, end - rules.x); });
+        rules.platforms.forEach((p, i) => { if (p.obstacle && p.obstacle.x > rules.x && p.obstacle.kind !== 'puddle' && !(jumping && SkateRules.SIZES[p.obstacle.kind][1])) near = Math.min(near, p.obstacle.x - 30 - rules.x); const end = p.x + p.width; if (!p.ramp && rules.platforms[i + 1] && end > rules.x) near = Math.min(near, end - rules.x); });
         return near / rules.pace;
     }
     function animate(dt) {
@@ -123,7 +137,9 @@ export async function createStage({ host, quality, onLost }) {
         shade.visible = Boolean(floor) && y > -0.1; shade.position.y = TOP + 0.03 + (floor ? r.floorOf(floor, r.x) * UNIT : 0); shade.material.opacity = Math.max(0.25, 1 - Math.max(0, y) * 0.22);
         if (over && !impact) { impact = true; if (r.hitObject.kind !== 'gap') effects.crash(0, 1 + y); }
         if (r.arrivalTime > 0 && Math.random() < 0.6) effects.confetti(0);
+        const wet = !menu && r.grounded && floor?.obstacle?.kind === 'puddle' && Math.abs(floor.obstacle.x - r.x) < SkateRules.PUDDLE.half; if (wet) effects.splash(0, 0.2, speed);
         const fast = r.state === 'playing' && !menu ? r.gain : 0; gust = damp(gust, fast, 9, dt);
+        rain.update(time, r.x * UNIT, speed); if (storm.update(dt, climate.mood.wet > 0 && r.state === 'playing' && !menu)) r.sound('thunder');
         effects.update(dt, speed, 0, y, fast > 0.5 && !calm, false); wind.update(time, Math.max(0, y), gust);
 
         // ---- Câmera: sempre de lado. Na abertura chega perto; na chegada abre para caber a festa. ----
@@ -140,7 +156,7 @@ export async function createStage({ host, quality, onLost }) {
 
     const bar = $('.r3-progress i'), toast = $('.r3-toast'), label = $('.r3-stage'), hint = createHint(hud, view.touch, createSkateGuide()), spot = new THREE.Vector3();
     function drawHud() {
-        const total = SkateRules.LENGTH, text = `Praia do Gravatá • ${mood.name} • ${Math.max(0, Math.ceil(total - rules.distance))} m`, message = rules.arrivalTime > 0 ? 'Você chegou ao Sushinachos!' : '';
+        const total = SkateRules.LENGTH, text = `Praia do Gravatá • ${climate.mood.name} • ${Math.max(0, Math.ceil(total - rules.distance))} m`, message = rules.arrivalTime > 0 ? 'Você chegou ao Sushinachos!' : notice > 0 && rules.state === 'playing' ? NEWS[rules.stage] : '';
         hud.hidden = rules.intro; bar.style.transform = `scaleX(${clamp(rules.distance / total, 0, 1)})`;
         if (label.textContent !== text) label.textContent = text;
         if (toast.textContent !== message) toast.textContent = message;
@@ -148,7 +164,9 @@ export async function createStage({ host, quality, onLost }) {
         spot.set(0, TOP + 1.1, 0).project(camera); hint(rules, (spot.x + 1) / 2 * width - Math.min(120, width * 0.13), (1 - spot.y) / 2 * height);
     }
     function draw(next, dt) {
-        if (rules !== next) { rules = next; rules.tally ||= view.newTally(); view.measure(rules.tally); impact = airborne = false; landed = 9; push = slope = party = rise = gust = 0; rest = 0.5; view.retry(); }
+        if (rules !== next) { rules = next; rules.tally ||= view.newTally(); view.measure(rules.tally); impact = airborne = false; landed = 9; push = slope = party = rise = gust = 0; rest = 0.5; notice = 0; view.retry(); storm.reset(); climate.set(rules.stage); }
+        if (climate.stage !== rules.stage) { climate.change(rules.stage); notice = 3.4; }
+        climate.update(dt); notice -= dt;
         time += dt; shared.uTime.value = calm ? 1 : time;
         placeWorld(); animate(dt); drawHud(); canvas.classList.add('on');
         if (rules.state === 'playing' && !rules.intro) view.frame();
@@ -156,13 +174,16 @@ export async function createStage({ host, quality, onLost }) {
     }
 
     await breathe();
-    applyMood(mood, scene, lights, materials, paintSky); lights.fill.intensity = 2.1; view.rays(mood.rays);
-    turnSky(SKY, scene, sun, hills); sea.uSun.value.copy(shared.uSun.value); sea.uTurn.value.copy(shared.uTurn.value);
+    const climate = createClimate({ scene, renderer, lights, materials, paintSky, calm, onLight(mood, wet) {
+        lights.fill.intensity *= 1.83; view.rays(mood.rays); rain.mesh.visible = wet; materials.walk.roughness = 0.66; // visto de lado, o piso molhado da Entrega cintila
+        turnSky(SKY, scene, sun, hills); sea.uSun.value.copy(shared.uSun.value); sea.uTurn.value.copy(shared.uTurn.value);
+    } });
+    climate.set(0);
     view.apply(view.level); resize(host.clientWidth || 2, host.clientHeight || 2);
     // Compila tudo antes de abrir, para o primeiro obstáculo não engasgar.
-    rules = new SkateRules(1, 1, null, 1); rules.intro = true; placeWorld(); animate(0.016); home.root.visible = true; for (const b of bare) b.visible = true;
+    rules = new SkateRules(1, 1, null, 1); rules.intro = true; placeWorld(); animate(0.016); home.root.visible = rain.mesh.visible = true; for (const b of bare) b.visible = true;
     for (const p of pools) { p.begin(); p.put(matrix.makeTranslation(0, -60, -5)); p.end(); }
-    view.paint(0.016); rules = null;
+    view.paint(0.016); rain.mesh.visible = false; rules = null;
 
     const self = {
         game: 'skate', draw, resize, lost: view.lost, dispose: view.dispose,

@@ -5,9 +5,10 @@
 // Any change in the result of a play must raise VERSION.
 // Heights (height, coin, ramp) grow upwards from the ground; x grows in the direction of travel.
 class SkateRules {
-    static VERSION=3;
+    static VERSION=4;
     static STEP=1/120;
-    static LENGTH=700; // meters until the arrival. Short on purpose: the trial stretch of stage 1
+    static STAGE=750; // meters of each stage, which has its own climate and its own new dangers
+    static LENGTH=3000; // meters until the arrival
     static LOOKAHEAD=2400; // units laid ahead of the mascot, always beyond the widest screen
     static JUMP=430;
     static GRAVITY=1100;
@@ -15,11 +16,20 @@ class SkateRules {
     static REACH=15; // half the width of the mascot
     static FALL=72;  // from the boardwalk down to the sand
     static RAMP={width:90,height:26,lift:470};
-    // Half width and height of what makes the mascot crash. None is bigger than the rock of the original.
-    static SIZES={rock:[22,38],bench:[22,30],barrier:[14,38],works:[20,36]};
-    // Half width of what hangs over the way, too tall to jump: only a ducked mascot fits under it.
-    static HANGING={scaffold:24,flags:24};
-    static CLEARANCE=56;
+    // Half width, bottom and top of what makes the mascot crash. On the ground, none is bigger than the rock of the original.
+    // What starts at 56 is too tall to jump: only a ducked mascot fits under it. The gull flies where a jump goes and lets who stays on the ground pass.
+    static SIZES={rock:[22,0,38],bench:[22,0,30],barrier:[14,0,38],works:[20,0,36],fire:[16,0,36],parasol:[20,0,38],
+        flags:[24,56,1e9],scaffold:[24,56,1e9],lanterns:[24,56,1e9],gull:[16,100,128]};
+    static HANGING=['flags','scaffold','lanterns'];
+    static PUDDLE={half:50,gain:.7}; // rolling through the water makes the board slide faster for a moment
+    // What each stage may lay, and what it shows for the first time: that comes first, in this order.
+    static STAGES=[
+        {fresh:['flags'],kinds:['rock','bench','barrier','flags','flags']},
+        {fresh:['gull','scaffold'],kinds:['rock','bench','barrier','works','works','flags','scaffold','scaffold','gull','gull','gull']},
+        {fresh:['lanterns','fire'],kinds:['rock','barrier','works','fire','fire','fire','scaffold','lanterns','lanterns','lanterns','gull','gull']},
+        {fresh:['puddle','parasol'],kinds:['rock','works','fire','parasol','parasol','parasol','flags','scaffold','lanterns','gull','gull','puddle','puddle','puddle']}
+    ];
+    static CALM=2200; // units at the start of a stage before its new dangers
     static LOW=50;  // height of the mascot while ducked
     static DUCK=.7; // seconds ducked, counted on the ground
     static DIVE=650; // speed of the fall when ducking in the air
@@ -30,7 +40,7 @@ class SkateRules {
     start(seed=Math.floor(Math.random()*2**32)) {
         this.rng=seed|0;this.tick=0;this.clock=0;this.actions='';this.noted=0;
         this.state='playing';this.stage=0;this.score=0;this.coins=0;this.x=0;this.speed=220;this.passes=0;
-        this.height=0;this.velocity=0;this.jumps=0;this.duck=0;this.ducks=false;this.boost=0;this.boostWait=0;this.gain=0;this.wish=false;this.press=null;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
+        this.height=0;this.velocity=0;this.jumps=0;this.duck=0;this.laid=-1;this.fresh=[];this.boost=0;this.boostWait=0;this.gain=0;this.wish=false;this.press=null;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
         this.platforms=[{x:-800,width:1350,kind:'walk',gap:0,obstacle:null,coin:null,ramp:false}];
         this.fillCourse();
         this.from={x:0,height:0};
@@ -62,6 +72,7 @@ class SkateRules {
     }
     report() {return {rules:SkateRules.VERSION,steps:this.tick,actions:this.actions};}
     get distance() {return this.x/20;}
+    stageAt(x) {return Math.min(SkateRules.STAGES.length-1,Math.floor(x/(SkateRules.STAGE*20)));}
     finish() {return SkateRules.LENGTH*20;}
     level() {return Math.min(10,Math.floor(this.passes/8));}
     topSpeed() {return 220+this.level()*8;}
@@ -78,12 +89,12 @@ class SkateRules {
             const gap=wide?this.speed*(1.02+this.random()*.08):short?45+this.random()*40:long
                 ?100+this.random()*Math.min(60,this.speed*.2)
                 :85+this.random()*Math.min(75,this.speed*.25);
-            // Some wide gaps come after a ramp, which already gives the first jump. Its platform has no obstacle near it.
-            if(wide&&last.width>=380&&this.platforms.length>1&&!SkateRules.HANGING[last.obstacle?.kind]&&this.random()<.6) {last.ramp=true;last.obstacle=null;}
-            let obstacle=!short&&!wide&&this.random()<.55?['rock','bench','barrier','works','scaffold','flags','scaffold','flags'][Math.floor(this.random()*8)]:null;
-            // The first place to duck comes early in every play.
-            if(!this.ducks&&end>2200&&!short&&!wide)obstacle=this.random()<.5?'scaffold':'flags';
-            if(SkateRules.HANGING[obstacle])this.ducks=true;
+            // Some wide gaps come after a ramp, which already gives the first jump. Its platform has no obstacle.
+            if(wide&&last.width>=380&&this.platforms.length>1&&!last.obstacle&&this.random()<.9)last.ramp=true;
+            const stage=this.stageAt(end),{fresh,kinds}=SkateRules.STAGES[stage];
+            if(stage!==this.laid) {this.laid=stage;this.fresh=[...fresh];}
+            let obstacle=!short&&!wide&&this.random()<.55?kinds[Math.floor(this.random()*kinds.length)]:null;
+            if(!short&&!wide&&this.fresh.length)obstacle=end>stage*SkateRules.STAGE*20+SkateRules.CALM?this.fresh.shift():this.fresh.includes(obstacle)?null:obstacle;
             const next={x:end+gap,width,gap,wide,kind:short?'deck':wide?'works':'walk',ramp:false,
                 obstacle:obstacle&&{kind:obstacle,x:end+gap+width*.6},
                 coin:{x:end+gap+width*.3,height:!short&&this.random()<.35?220:105,taken:false}};
@@ -144,9 +155,11 @@ class SkateRules {
                 if(p.ramp&&this.grounded&&this.x>=end-1) {this.velocity=SkateRules.RAMP.lift;this.jumps=1;this.grounded=false;this.sound('pop');}
             }
             const o=p.obstacle;
-            if(o) {
-                const hanging=SkateRules.HANGING[o.kind],[wide,tall]=hanging?[hanging]:SkateRules.SIZES[o.kind];
-                if(this.x+half>o.x-wide&&this.x-half<o.x+wide&&(hanging?this.height+this.tall>SkateRules.CLEARANCE:this.height<tall)) {this.crash(o.kind);return;}
+            if(o&&o.kind==='puddle') {
+                if(this.grounded&&Math.abs(this.x-o.x)<SkateRules.PUDDLE.half) {this.gain=Math.max(this.gain,SkateRules.PUDDLE.gain);if(!o.wet) {o.wet=true;this.sound('splash');}}
+            } else if(o) {
+                const [wide,bottom,top]=SkateRules.SIZES[o.kind];
+                if(this.x+half>o.x-wide&&this.x-half<o.x+wide&&this.height<top&&this.height+this.tall>bottom) {this.crash(o.kind);return;}
             }
             const c=p.coin;
             if(c&&!c.taken&&Math.abs(this.x-c.x)<32&&this.height<c.height+18&&this.height+this.tall>c.height-18) {c.taken=true;this.coins+=10;this.sound('coin');this.onCoin(c);}
@@ -155,7 +168,7 @@ class SkateRules {
         // Rolling off an edge leaves the same single air jump as after a first jump.
         if(!this.grounded)this.jumps=Math.max(1,this.jumps);
         else if(this.duck>0)this.duck-=dt;
-        this.updateScore();
+        this.stage=this.stageAt(this.x);this.updateScore();
         if(this.height<=-SkateRules.FALL) {this.height=-SkateRules.FALL;this.crash('gap');return;}
         if(this.x>=this.finish()-500&&this.grounded) {this.state='arriving';this.speed=this.pace;this.boost=this.gain=0;this.braking=this.speed*this.speed/(2*(this.finish()-this.x));return;}
         this.platforms=this.platforms.filter(p=>p.x+p.width>this.x-900);

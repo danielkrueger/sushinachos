@@ -47,8 +47,8 @@ export function createSkateGuide() {
             rules.platforms.forEach((p, i) => {
                 const next = rules.platforms[i + 1], edge = p.x + p.width, o = p.obstacle;
                 if (watching) return;
-                const way = o && SkateRules.HANGING[o.kind] ? 'down' : 'tap';
-                if (o && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.pace < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
+                const way = o && SkateRules.HANGING.includes(o.kind) ? 'down' : 'tap';
+                if (o && !['gull', 'puddle'].includes(o.kind) && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.pace < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
                 else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.pace < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
             });
         }

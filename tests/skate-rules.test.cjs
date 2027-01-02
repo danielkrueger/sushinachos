@@ -32,7 +32,7 @@ test('the side of the next floor stops who falls short',()=>{
  const r=lay(floor(-800,820),floor(60,900));run(r,.6);assert.equal(r.hitObject.kind,'wall');
 });
 test('every obstacle crashes who stays on the ground and lets a single jump pass',()=>{
- for(const kind of Object.keys(SkateRules.SIZES)){
+ for(const kind of Object.keys(SkateRules.SIZES).filter(k=>!SkateRules.SIZES[k][1])){
   for(const speed of [220,300]){
    const road=()=>{const r=lay(floor(-800,1e6,{obstacle:{kind,x:400}}));r.speed=speed;r.passes=speed>220?80:0;return r;};
    const r=run(road(),3);assert.equal(r.hitObject.kind,kind);
@@ -41,12 +41,36 @@ test('every obstacle crashes who stays on the ground and lets a single jump pass
  }
 });
 test('what hangs over the way crashes who stands or jumps, and lets a ducked mascot pass',()=>{
- for(const kind of Object.keys(SkateRules.HANGING))for(const speed of [220,300]){
+ for(const kind of SkateRules.HANGING)for(const speed of [220,300]){
   const road=()=>{const r=lay(floor(-800,1e6,{obstacle:{kind,x:400}}));r.speed=speed;r.passes=speed>220?80:0;return r;};
   assert.equal(run(road(),3).hitObject.kind,kind);
   for(const far of [.2,.3,.4,.5,.6,.7])assert.equal(run(road(),2.5,q=>{if(400-q.x<speed*far&&q.x<400&&q.jumps<2&&q.velocity<20)q.act('J');}).hitObject?.kind,kind,`salto duplo a ${far} s`);
   for(const far of [.2,.3,.4])assert.equal(run(road(),2.5,q=>{if(!q.duck&&400-q.x<speed*far&&q.x<400)q.act('D');}).state,'playing',`${kind} a ${speed}, ${far} s antes`);
  }
+});
+test('the gull lets who stays on the ground pass and hits who jumps in front of it',()=>{
+ for(const speed of [220,300]){
+  const road=()=>{const r=lay(floor(-800,1e6,{obstacle:{kind:'gull',x:400}}));r.speed=speed;r.passes=speed>220?80:0;return r;};
+  assert.equal(run(road(),3).state,'playing');
+  for(const far of [.2,.35,.5])assert.equal(run(road(),2.5,q=>{if(!q.jumps&&400-q.x<speed*far&&q.x<400)q.act('J');}).hitObject?.kind,'gull',`salto a ${far} s`);
+ }
+});
+test('a puddle only makes who rolls through it slide faster for a moment',()=>{
+ const road=()=>lay(floor(-800,1e6,{obstacle:{kind:'puddle',x:400}})),heard=[];
+ const r=road();r.sound=name=>heard.push(name);let top=0;run(r,3,q=>{top=Math.max(top,q.gain);});assert.equal(r.state,'playing');assert.equal(top,.7);assert.equal(r.gain,0);assert.deepEqual(heard,['splash']);
+ top=0;run(road(),3,q=>{top=Math.max(top,q.gain);if(!q.jumps&&q.x>325&&q.x<400)q.act('J');});assert.equal(top,0);
+});
+test('each stage shows its new dangers first, and no stage shows one before its time',()=>{
+ const size=SkateRules.STAGE*20,known=new Set();
+ const allowed=SkateRules.STAGES.map(s=>s.kinds);
+ for(const {fresh,kinds} of SkateRules.STAGES){for(const k of fresh){assert.ok(kinds.includes(k),k);assert.ok(!known.has(k),k);}kinds.forEach(k=>known.add(k));}
+ for(let seed=1;seed<=40;seed++){
+  const Rules=load();Rules.LOOKAHEAD=1e5;const r=new Rules(1,1,null,seed),met=new Set();
+  const list=r.platforms.slice(1).filter(p=>p.obstacle).map(p=>({kind:p.obstacle.kind,stage:r.stageAt(p.x-p.gap)}));
+  for(const {kind,stage} of list)assert.ok(allowed[stage].includes(kind),`${kind} na fase ${stage+1}`);
+  SkateRules.STAGES.forEach(({fresh},stage)=>{const first=[...new Set(list.filter(o=>o.stage===stage&&fresh.includes(o.kind)).map(o=>o.kind))];assert.deepEqual(first.slice(0,fresh.length),fresh,`semente ${seed}, fase ${stage+1}`);});
+ }
+ const r=lay();r.x=size-5;run(r,.1);assert.equal(r.stage,1);r.x=size*3+5;run(r,.02);assert.equal(r.stage,3);
 });
 test('ducking lasts 0.7 s on the ground, pulls down who is in the air and is undone by a jump',()=>{
  const r=lay();r.act('D');assert.equal(r.tall,50);run(r,.65);assert.ok(r.duck>0);run(r,.1);assert.ok(r.duck<=0);assert.equal(r.tall,82);
@@ -97,7 +121,7 @@ test('the course has short, medium and long floors, wide gaps, ramps, every obst
    if(i)assert.ok(Math.abs(p.x-p.gap-course[i-1].x-course[i-1].width)<1e-6);if(p.wide)assert.equal(p.obstacle,null);});
   assert.ok(course.at(-1).home);assert.ok(course.at(-1).x+course.at(-1).width>r.finish()+2000);
  }
- for(const k of ['deck','walk','works','ramp','rock','bench','barrier','scaffold','flags',105,220])assert.ok(seen.has(k),String(k));
+ for(const k of ['deck','walk','ramp','puddle',...Object.keys(SkateRules.SIZES),105,220])assert.ok(seen.has(k),String(k));
 });
 test('speed eases up to the level limit and stops at 300',()=>{
  const r=lay();r.passes=8;run(r,1);assert.ok(r.speed>223&&r.speed<225);run(r,2);assert.equal(r.speed,228);r.passes=500;assert.equal(r.topSpeed(),300);

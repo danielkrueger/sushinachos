@@ -78,7 +78,7 @@ function works(b) { // pilha de blocos do piso com cone
     for (const z of [-0.3, 0.3]) b.box('matte', '#a07a4c', 1.4, 0.05, 0.1, -0.05, 0.025, z);
     b.round('matte', '#f4efe4', 0.7, 0.1, 0.5, 0.04, -0.2, 0.84, 0); cone(b, 0.78, 0.24, 0.95);
 }
-// ---- Suspensos: deixam 1,4 m livres (SkateRules.CLEARANCE) e são altos demais para saltar ----
+// ---- Suspensos: deixam 1,4 m livres (SkateRules.SIZES) e são altos demais para saltar ----
 function scaffold(b) { // andaime da obra, com a placa que manda abaixar
     for (const x of [-1.1, 1.1]) for (const z of [-0.62, 0.62]) { b.add('matte', new THREE.CylinderGeometry(0.04, 0.04, 4.9, 8), '#8f9aa6', x, 2.45, z); b.box('matte', dark, 0.2, 0.04, 0.2, x, 0.02, z); }
     for (const y of [1.5, 3.3]) {
@@ -105,6 +105,50 @@ function flags(b) { // varais de bandeirinhas baixos, um sobre o outro
         }
     }
 }
+function lanterns(b) { // cordões de lanternas acesas, para a noite
+    for (const x of [-1, 1]) for (const z of [-0.66, 0.66]) { b.add('matte', new THREE.CylinderGeometry(0.055, 0.065, 4.9, 10), '#c8322a', x, 2.45, z); b.round('matte', '#2a1b1a', 0.2, 0.08, 0.2, 0.02, x, 0.04, z); }
+    for (const z of [-0.66, 0.66]) b.round('matte', '#c8322a', 2.5, 0.12, 0.12, 0.02, 0, 4.85, z);
+    for (let row = 0; row < 4; row++) for (const x of [-0.4, 0.75]) {
+        const y = 2.1 + row * 0.82;
+        b.box('matte', '#2a1b1a', 0.03, 0.03, 1.34, x, y, 0); for (const z of [-0.66, 0.66]) b.box('matte', '#8f2019', 2, 0.05, 0.05, 0, y, z);
+        for (let k = 0; k < 3; k++) { // cor viva, sem depender da luz do clima
+            const z = -0.42 + k * 0.42, color = ['#f2331c', '#ffb52e', '#ff6a1e'][(row + k) % 3]; b.add('hazard', new THREE.SphereGeometry(0.2, 14, 10), color, x, y - 0.38, z, 0, 0, 0, 1, 1.25, 1);
+            b.add('hazard', new THREE.CylinderGeometry(0.203, 0.203, 0.05, 14), '#ffe9a8', x, y - 0.38, z); for (const s of [-1, 1]) b.add('matte', new THREE.CylinderGeometry(0.1, 0.1, 0.05, 12), '#2a1b1a', x, y - 0.38 + s * 0.25, z);
+        }
+    }
+}
+// ---- O que só aparece nas outras fases ----
+function gull(b) { // corpo virado para quem vem; as asas batem à parte
+    b.add('matte', new THREE.SphereGeometry(0.5, 16, 12), '#ffffff', 0, 0, 0, 0.12, 0, 0, 0.34, 0.36, 0.95);
+    b.add('matte', new THREE.SphereGeometry(0.15, 14, 10), '#ffffff', 0, 0.12, 0.44); b.add('hazard', new THREE.ConeGeometry(0.055, 0.24, 8), '#ff9a1e', 0, 0.09, 0.66, Math.PI / 2 + 0.15);
+    for (const s of [-1, 1]) { b.add('hazard', new THREE.SphereGeometry(0.03, 8, 6), '#1a1014', s * 0.125, 0.16, 0.5); b.add('matte', new THREE.ConeGeometry(0.03, 0.24, 6), '#ff9a1e', s * 0.07, -0.16, -0.3, -1.8); }
+    b.add('matte', new THREE.ConeGeometry(0.17, 0.4, 4), '#dfe3e8', 0, 0.02, -0.56, -Math.PI / 2, 0, 0, 1, 1, 0.35);
+}
+function wing(b) {
+    const shape = new THREE.Shape(); shape.moveTo(0, 0.22); shape.quadraticCurveTo(0.5, 0.3, 1.05, -0.12); shape.quadraticCurveTo(0.5, -0.1, 0, -0.2);
+    const tip = new THREE.Shape(); tip.moveTo(0.72, 0.13); tip.quadraticCurveTo(0.9, 0.03, 1.07, -0.13); tip.lineTo(0.74, -0.09);
+    for (const [s, color, y] of [[shape, '#eef1f5', 0], [tip, '#3a3f4a', 0.006]]) b.add('matte', new THREE.ExtrudeGeometry(s, { depth: y ? 0.032 : 0.02, bevelEnabled: false, curveSegments: 8 }).rotateX(Math.PI / 2), color, 0.1, 0.08 + y, 0);
+}
+function fire(b) { // fogueira de luau num braseiro de pedra
+    for (let k = 0; k < 9; k++) { const a = k / 9 * Math.PI * 2; b.add('matte', new THREE.DodecahedronGeometry(0.15), ['#8a7d78', '#a09088', '#766a66'][k % 3], Math.sin(a) * 0.52, 0.1, Math.cos(a) * 0.36); }
+    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; b.add('matte', new THREE.CylinderGeometry(0.06, 0.07, 0.72, 8), '#6b3d26', Math.sin(a) * 0.14, 0.3, Math.cos(a) * 0.14, Math.cos(a) * -0.5, 0, Math.sin(a) * 0.5); }
+    b.add('hazard', new THREE.SphereGeometry(0.24, 12, 8), '#ff5a14', 0, 0.1, 0, 0, 0, 0, 1.3, 0.5, 1);
+}
+function flame(b) {
+    for (const [x, z, r, h, color] of [[0, 0, 0.25, 0.86, '#ff6a14'], [-0.14, -0.14, 0.14, 0.55, '#ff7a1a'], [0.12, 0.15, 0.14, 0.6, '#ff7a1a'], [0.2, 0.01, 0.15, 0.58, '#ffb52e'], [0.3, 0.01, 0.08, 0.34, '#fff07a']]) {
+        const g = new THREE.LatheGeometry([[0, 0], [0.8, 0.1], [1, 0.26], [0.72, 0.52], [0.28, 0.8], [0, 1]].map(([u, v]) => new THREE.Vector2(u * r, v * h)), 10); b.add('hazard', g, color, x, 0, z);
+    }
+}
+function fallen(b) { // guarda-sol arrancado pelo vento, rolando de lado: o eixo é a haste
+    for (let k = 0; k < 8; k++) for (const s of [1, -1]) b.add('matte', new THREE.ConeGeometry(0.48, 0.26, 2, 1, true, k * Math.PI / 4, Math.PI / 4).scale(s, 1, 1).rotateZ(-Math.PI / 2), k % 2 ? '#fff4dc' : '#e8432f', 0.35, 0, 0);
+    b.add('matte', new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8).rotateZ(Math.PI / 2), '#f2e3c4', -0.3, 0, 0); b.add('hazard', new THREE.SphereGeometry(0.06, 10, 8), '#ffc21a', 0.5, 0, 0);
+}
+function puddle(b, half) { // água, com a placa de piso molhado atrás
+    const shape = (k, n = 28) => { const s = new THREE.Shape(); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, r = k * (1 + 0.07 * Math.sin(a * 3 + 1) + 0.05 * Math.sin(a * 5)); s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r * HALF * 0.9, Math.sin(a) * r * half); } return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); };
+    b.add('hazard', shape(1), '#a9d4ea', 0, 0.012, 0); b.add('hazard', shape(0.92), '#3d84a8', 0, 0.022, 0); for (const [x, z, w] of [[0.3, 0.3, 0.5], [-0.35, -0.35, 0.7], [0.6, -0.15, 0.3]]) b.box('hazard', '#8cc6e0', 0.07, 0.004, w, x, 0.03, z);
+    for (const s of [-1, 1]) b.round('hazard', yellow, 0.05, 0.86, 0.5, 0.02, -HALF + 0.14 + s * 0.13, 0.42, 0, 0, 0, s * 0.28);
+    for (const k of [-1, 0, 1]) b.add('hazard', new THREE.ConeGeometry(0.06, 0.2, 8), '#1a5a8a', -HALF + 0.32, 0.4 + (k ? 0 : 0.16), k * 0.13, 0, 0, 0.28);
+}
 function ramp(b, width, height) {
     const side = new THREE.Shape([[0, 0], [width, 0], [width, height]].map(([x, y]) => new THREE.Vector2(x, y)));
     b.add('matte', new THREE.ExtrudeGeometry(side, { depth: HALF * 1.7, bevelEnabled: false }).rotateY(Math.PI / 2), '#a35a34', -HALF * 0.85, 0, 0);
@@ -120,9 +164,10 @@ function rubble(b) {
 }
 
 // Peças que se repetem ao longo do percurso, todas instanciadas.
-export function createPieces(materials, fine, slope) {
+export function createPieces(materials, fine, slope, water) {
     const pools = {};
-    const list = [['walk', paving, 110], ['deck', planks, 60], ['posts', posts, 40], ['works', roughwork, 60], ['edge', b => edge(b, 1), 16], ['start', b => edge(b, -1), 16], ['sign', doubleSign, 6], ['rock', rock, 8], ['bench', bench, 8], ['barrier', barrier, 8], ['pile', works, 8], ['scaffold', scaffold, 6], ['flags', flags, 6],
+    const list = [['walk', paving, 110], ['deck', planks, 60], ['posts', posts, 40], ['works', roughwork, 60], ['edge', b => edge(b, 1), 16], ['start', b => edge(b, -1), 16], ['sign', doubleSign, 6], ['rock', rock, 8], ['bench', bench, 8], ['barrier', barrier, 8], ['pile', works, 8], ['scaffold', scaffold, 6], ['flags', flags, 6], ['lanterns', lanterns, 6],
+        ['gull', gull, 6], ['wing', wing, 12], ['fire', fire, 6], ['flame', flame, 6], ['parasol', fallen, 6], ['puddle', b => puddle(b, water.half * UNIT), 6],
         ['ramp', b => ramp(b, slope.width * UNIT, slope.height * UNIT), 4], ['rubble', rubble, 14], ['bunting', b => papelPicado(b, 0), 10]];
     for (const [name, make, max] of list) { const b = new Batch(fine); make(b); pools[name] = b.instances(materials, max); }
     return pools;

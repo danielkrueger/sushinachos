@@ -182,6 +182,11 @@ window.ChefJohnAudio = (() => {
             } else if (name === 'boost') { // segunda remada, e o vento entra
                 knock(1.3, .16, 600, 1700);
                 knock(1.5, .9, 500, 2600, .08);
+            } else if (name === 'splash') { // rodas na poça
+                knock(1.1, .34, 900, 2800);
+            } else if (name === 'thunder') { // trovão ao longe
+                knock(.9, 1.5, 260, 70);
+                tone(62, 1.1, 'sine', .22, 0, 38);
             } else if (name === 'bail') {
                 tone(170, .26, 'sawtooth', .26, 0, 55);
                 knock(.9, .1, 1400, 300);

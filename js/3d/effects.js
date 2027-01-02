@@ -42,6 +42,7 @@ export function createEffects(scene) {
     return {
         scale,
         dust(x, z, amount, speed) { for (let i = 0; i < amount; i++) emit(x + spread(0.28), 0.08, z + spread(0.2), spread(0.9), 0.5 + Math.random() * 0.9, speed * 0.35, '#d9a877', 0.15, 0.32 + Math.random() * 0.12, { alpha: 0.26, grow: 1.6 }); },
+        splash(x, z, speed) { for (let i = 0; i < 5; i++) emit(x + spread(0.5), 0.1, z + spread(0.35), spread(1.4), 1.6 + Math.random() * 2, speed * 0.3 + spread(1), i % 2 ? '#dff0fa' : '#a9cde0', 0.09, 0.4 + Math.random() * 0.15, { gravity: 9, alpha: 0.8 }); },
         coin(x, y) { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; emit(x, y, -0.2, Math.cos(a) * 2.6, Math.sin(a) * 2.6 + 1, 1, i % 3 ? '#ffc23a' : '#fff4c8', 0.11, 0.42, { gravity: 5, glow: 1.8 }); } },
         crash(x, y) {
             for (let i = 0; i < 26; i++) emit(x, y, -0.3, spread(5), 1 + Math.random() * 5, Math.random() * 4, ['#f2b13c', '#e0902a', '#ffe0a0'][i % 3], 0.07 + Math.random() * 0.09, 0.7 + Math.random() * 0.4, { gravity: 13 });
@@ -103,6 +104,33 @@ export function createWind(scene) {
     }));
     mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; scene.add(mesh);
     return { update(time, y, power) { mesh.visible = power > 0.01; mesh.position.y = y; uniforms.time.value = time; uniforms.power.value = power; } };
+}
+
+// Raio sobre o mar: um traço quebrado novo a cada vez, que clareia a cena e some. calm: quem prefere menos movimento não vê clarão.
+export function createStorm(scene, renderer, calm) {
+    const N = 15, place = new Float32Array((N + 7) * 18), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(place, 3));
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.8, 3.4), transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false });
+    const bolt = new THREE.Mesh(g, material); bolt.frustumCulled = false; bolt.visible = false; bolt.renderOrder = -5; scene.add(bolt);
+    let wait = 3, age = 9, thunder = 0;
+    const piece = (n, z1, y1, z2, y2, w) => place.set([0, y1, z1 - w, 0, y1, z1 + w, 0, y2, z2 + w, 0, y1, z1 - w, 0, y2, z2 + w, 0, y2, z2 - w], n * 18);
+    function strike() {
+        let z = 0, y = 62, fork = null;
+        for (let i = 0; i < N; i++) { const z2 = z + (Math.random() - 0.5) * 9, y2 = y - 62 / N; piece(i, z, y, z2, y2, 0.5 - i * 0.02); z = z2; y = y2; if (i === 4) fork = [z, y]; }
+        const side = Math.random() < 0.5 ? -1 : 1; [z, y] = fork;
+        for (let i = N; i < N + 7; i++) { const z2 = z + side * (1 + Math.random() * 5), y2 = y - 2.6; piece(i, z, y, z2, y2, 0.24 - (i - N) * 0.025); z = z2; y = y2; }
+        g.attributes.position.needsUpdate = true; bolt.position.set(-170, 0, -18 - Math.random() * 62);
+        age = 0; thunder = 0.5 + Math.random() * 0.5; wait = 6 + Math.random() * 6;
+    }
+    return {
+        // Devolve true no instante do trovão, que chega depois do clarão.
+        update(dt, on) {
+            if (on && (wait -= dt) <= 0) strike();
+            age += dt; const light = age < 1 ? Math.max(0, 1 - age / 0.45) : 0;
+            bolt.visible = !calm && light > 0; material.opacity = Math.min(1, light * 1.6); renderer.toneMappingExposure = calm ? 1 : 1 + light * 0.55;
+            const before = thunder; thunder = Math.max(0, thunder - dt); return before > 0 && thunder === 0;
+        },
+        reset() { age = 9; thunder = 0; wait = 3; }
+    };
 }
 
 // Chuva em volta da câmera: a posição sai toda do tempo, sem custo por gota no processador.
