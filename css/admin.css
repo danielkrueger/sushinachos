@@ -280,6 +280,7 @@ img{max-width:100%}
 .bar-seg.catcher{background:#e7a53f}
 .bar-seg.runner{background:var(--red)}
 .bar-seg.ninja{background:var(--green)}
+.bar-seg.skate{background:#1f7fb8}
 .bar-day-label{font-size:10px;color:var(--ink-soft);font-weight:800}
 .bar-day-total{font-size:10px;color:var(--ink-soft-2);font-weight:900}
 .chart-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px;font-size:11px;font-weight:800;color:var(--ink-soft-2)}
@@ -288,6 +289,7 @@ img{max-width:100%}
 .legend-dot.catcher{background:#e7a53f}
 .legend-dot.runner{background:var(--red)}
 .legend-dot.ninja{background:var(--green)}
+.legend-dot.skate{background:#1f7fb8}
 
 .avg-duration-list{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .avg-duration-row{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:800;color:var(--ink-soft-2)}

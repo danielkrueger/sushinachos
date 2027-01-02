@@ -58,7 +58,14 @@ test('gameLabel maps game codes to pt-BR names', () => {
   assert.equal(A.gameLabel('catcher'), 'Festa Mexicana');
   assert.equal(A.gameLabel('runner'), 'Entrega Sushinachos');
   assert.equal(A.gameLabel('ninja'), 'Sushi Ninja');
+  assert.equal(A.gameLabel('skate'), 'Nacho no Skate');
   assert.equal(A.gameLabel(null), 'qualquer jogo');
+});
+
+test('the ranking screen shows the scores the server answers', () => {
+  const rows = A.rankingRows({ scores: [{ name: 'ANA', score: 9, hidden: false }, { name: 'BIA', score: 5, hidden: true }] });
+  assert.equal(JSON.stringify(rows.map((r) => [r.pos, r.name, r.score, r.hidden])), JSON.stringify([[1, 'ANA', 9, false], [2, 'BIA', 5, true]]));
+  assert.equal(A.rankingRows({ scores: [] }).length, 0);
 });
 
 test('targetHintText explains John Coin rate and delivery expectations by metric', () => {

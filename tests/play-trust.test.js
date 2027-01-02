@@ -11,6 +11,7 @@ const { PGlite } = require('@electric-sql/pglite');
 const { createPglitePool } = require('../lib/pglite-pool');
 const server = require('../server');
 const { RunnerRules, playRun } = require('./helpers/run.cjs');
+const { SkateRules, solve, play: playSkate } = require('./helpers/skate.cjs');
 
 // The server reads Date.now(); tests let time pass without waiting for it.
 const realNow = Date.now;
@@ -358,5 +359,62 @@ test('migration 003 goes down and up again keeping the players', async () => {
     await server.migrate();
     assert.equal(await column(), 1);
     assert.equal(await count('players'), 1);
+  });
+});
+
+// ---- The skate, replayed by the same rules ----
+
+const openSkate = (post, token, body = {}) => post('/api/session', { game: 'skate', rules: SkateRules.VERSION, ...body }, token);
+
+test('a skate play is worth what the server replays and counts for ranking, campaign and coupon', async () => {
+  await withServer(async ({ pool, post, player, play }) => {
+    await campaign(pool, 'score', 2000, 'skate');
+    await campaign(pool, 'score', 100, 'runner');
+    const token = await player('ANA', '47991110001');
+    const { session, seed } = (await openSkate(post, token)).body;
+    assert.ok(Number.isInteger(seed));
+    const run = playSkate(seed, solve(seed).moves), seconds = run.tick * SkateRules.STEP, sent = { game: 'skate', ...run.report() };
+    assert.equal((await play(session, sent, token)).status, 400, 'nobody rides for four minutes in an instant');
+    playFor(seconds + 1);
+    const { status, body } = await play(session, { ...sent, score: 99999, duration: 1, deliveries: 9 }, token);
+    assert.equal(status, 201, JSON.stringify(body));
+    assert.deepEqual(body.play, { game: 'skate', score: run.score, duration: Math.round(seconds * 10) / 10 });
+    assert.deepEqual(body.campaigns.map(c => c.progress), [run.score]);
+    assert.equal(body.newCoupons.length, 1);
+    assert.deepEqual(body.ranking, { allRank: 1, monthRank: 1 });
+    const [row] = (await pool.query('SELECT game, score, deliveries FROM plays', [])).rows;
+    assert.deepEqual([row.game, Number(row.score), row.deliveries], ['skate', run.score, null]);
+  });
+});
+
+test('the skate asks an old page to reload and refuses what is not its own', async () => {
+  await withServer(async ({ post, play, count }) => {
+    assert.equal((await openSkate(post, null, { rules: SkateRules.VERSION - 1 })).body.code, 'reload');
+    const { session } = (await openSkate(post)).body;
+    playFor(60);
+    const sent = { game: 'skate', rules: SkateRules.VERSION, steps: 1200, actions: '' };
+    assert.equal((await play(session, { ...sent, rules: undefined, score: 900, duration: 30 })).status, 409);
+    for (const actions of ['5L', '5N', '0J'.repeat(5000)]) assert.equal((await play(session, { ...sent, actions })).status, 400);
+    assert.equal((await play(session, { game: 'runner', rules: RunnerRules.VERSION, steps: 1200, actions: '' })).status, 400);
+    assert.equal((await post('/api/ranking', { session, game: 'skate', name: 'ANA', score: 900, duration: 30 })).status, 409);
+    assert.equal(await count('plays'), 0);
+  });
+});
+
+test('migration 005 accepts the skate, runs again without effect and goes back without losing plays', async () => {
+  await withServer(async ({ pool, count }) => {
+    const sql = way => pool.query(fs.readFileSync(path.join(__dirname, `../migrations/005_skate.${way}.sql`), 'utf8'));
+    const add = game => pool.query('INSERT INTO plays (game, score, duration_seconds) VALUES ($1, 10, 20)', [game]);
+    await sql('up');
+    await add('skate');
+    await add('runner');
+    await assert.rejects(add('xadrez'));
+    await sql('down');
+    await assert.rejects(add('skate'));
+    await add('ninja');
+    assert.equal(await count('plays'), 3);
+    await sql('up');
+    await add('skate');
+    assert.equal(await count('plays'), 4);
   });
 });

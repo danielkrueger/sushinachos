@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { RunnerRules, source, playRun } = require('./helpers/run.cjs');
-const { replay, parseRun } = require('../lib/runner-replay');
+const { replay, parseRun } = require('../lib/runner-replay').runner;
 
 const result = run => ({ score: run.score, deliveries: run.deliveries, steps: run.tick });
 const replayed = async (seed, play) => {
