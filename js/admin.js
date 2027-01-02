@@ -37,21 +37,15 @@
     return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())}T${pad2(t.getUTCHours())}:${pad2(t.getUTCMinutes())}`;
   }
 
-  // Coupon input mask: accepts lowercase/no-hyphen typing, renders "SN-XXXX-XXXX" (or CJ-XXXX-XXXX).
+  // Coupon input mask: accepts lowercase/no-hyphen typing, renders "SN-XXX-XXX".
   function formatCouponCode(raw) {
     let s = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    let prefix = 'SN-';
-    if (s.startsWith('CJ')) { prefix = 'CJ-'; s = s.slice(2); }
-    else if (s.startsWith('SN')) { prefix = 'SN-'; s = s.slice(2); }
-    s = s.slice(0, 8);
-    let out = prefix;
-    if (s.length > 0) out += s.slice(0, 4);
-    if (s.length > 4) out += '-' + s.slice(4, 8);
-    return out;
+    if (s.startsWith('SN')) s = s.slice(2);
+    return 'SN-' + s.slice(0, 3) + (s.length > 3 ? '-' + s.slice(3, 6) : '');
   }
 
   function isCompleteCouponCode(code) {
-    return /^(SN|CJ)-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(String(code || ''));
+    return /^SN-[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(String(code || ''));
   }
 
   function capitalize(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
@@ -521,10 +515,10 @@
       nextPlayerId += firstNames.length;
 
       const coupons = [
-        { code: 'SN-7KQ2-M9TX', campaignId: 1, playerId: players[0].id, status: 'issued', issuedAt: iso(-2 * DAY), expiresAt: iso(5 * DAY), redeemedAt: null, redeemedBy: null },
-        { code: 'SN-3PLM-8XZR', campaignId: 2, playerId: players[1].id, status: 'redeemed', issuedAt: iso(-6 * DAY), expiresAt: iso(4 * DAY), redeemedAt: iso(-1 * DAY), redeemedBy: 'Caixa Demo' },
-        { code: 'SN-9V2K-TQ4H', campaignId: 4, playerId: players[2].id, status: 'issued', issuedAt: iso(-40 * DAY), expiresAt: iso(-33 * DAY), redeemedAt: null, redeemedBy: null },
-        { code: 'SN-2M8N-RXY7', campaignId: 1, playerId: players[3].id, status: 'cancelled', issuedAt: iso(-3 * DAY), expiresAt: iso(4 * DAY), redeemedAt: null, redeemedBy: null },
+        { code: 'SN-7KQ-2M9', campaignId: 1, playerId: players[0].id, status: 'issued', issuedAt: iso(-2 * DAY), expiresAt: iso(5 * DAY), redeemedAt: null, redeemedBy: null },
+        { code: 'SN-3PM-8XZ', campaignId: 2, playerId: players[1].id, status: 'redeemed', issuedAt: iso(-6 * DAY), expiresAt: iso(4 * DAY), redeemedAt: iso(-1 * DAY), redeemedBy: 'Caixa Demo' },
+        { code: 'SN-9V2-KTQ', campaignId: 4, playerId: players[2].id, status: 'issued', issuedAt: iso(-40 * DAY), expiresAt: iso(-33 * DAY), redeemedAt: null, redeemedBy: null },
+        { code: 'SN-2M8-NRX', campaignId: 1, playerId: players[3].id, status: 'cancelled', issuedAt: iso(-3 * DAY), expiresAt: iso(4 * DAY), redeemedAt: null, redeemedBy: null },
       ];
 
       const users = [
@@ -1230,7 +1224,7 @@
     function renderCupons(container) {
       const state = { history: [] };
       const input = h('input', {
-        class: 'coupon-input', id: 'coupon-code', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: 'SN-____-____',
+        class: 'coupon-input', id: 'coupon-code', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: 'SN-___-___',
       });
       input.value = 'SN-';
       const consultBtn = h('button', { class: 'btn btn-primary btn-block', disabled: true }, 'Consultar');

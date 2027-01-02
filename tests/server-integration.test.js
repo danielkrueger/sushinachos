@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { PGlite } = require('@electric-sql/pglite');
 const { createPglitePool } = require('../lib/pglite-pool');
 const adminAuth = require('../lib/admin-auth');
+const coupons = require('../lib/coupons');
 const server = require('../server');
 
 // The server reads Date.now(); tests let time pass without waiting for it.
@@ -113,9 +114,23 @@ test('integration: register, play and earn a coupon when the target is reached',
     assert.equal(body.campaigns.length, 1);
     assert.equal(body.campaigns[0].completed, true);
     assert.equal(body.newCoupons.length, 1);
-    assert.match(body.newCoupons[0].code, /^SN-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    assert.match(body.newCoupons[0].code, /^SN-[A-Z0-9]{3}-[A-Z0-9]{3}$/);
     assert.ok(body.ranking);
     assert.equal(body.ranking.allRank, 1);
+  });
+});
+
+test('integration: a coupon code already taken is replaced without losing the play', async t => {
+  await withServer(async ({ pool, base }) => {
+    await insertActiveCampaign(pool, { target: 40 });
+    const codes = ['SN-AAA-AAA', 'SN-AAA-AAA', 'SN-BBB-BBB'];
+    t.mock.method(coupons, 'generateCouponCode', () => codes.shift());
+    for (const [phone, code] of [['47991234567', 'SN-AAA-AAA'], ['47991234568', 'SN-BBB-BBB']]) {
+      const { token } = await registerPlayer(base, { phone });
+      const { res, body } = await submitPlay(base, { token, session: await createSession(base), score: 50 });
+      assert.equal(res.status, 201);
+      assert.equal(body.newCoupons[0].code, code);
+    }
   });
 });
 
@@ -321,7 +336,7 @@ test('integration: redeeming an expired coupon returns 409', async () => {
       []
     );
     const codeRes = await pool.query(
-      `INSERT INTO coupons (code, campaign_id, player_id, expires_at) VALUES ('CJ-TEST-EXPR', $1, $2, now() - interval '1 day') RETURNING code`,
+      `INSERT INTO coupons (code, campaign_id, player_id, expires_at) VALUES ('SN-TST-EXP', $1, $2, now() - interval '1 day') RETURNING code`,
       [campaign.id, player.rows[0].id]
     );
     const password = await insertAdmin(pool, { email: 'admin2@teste.com', role: 'admin' });
