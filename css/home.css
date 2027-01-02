@@ -179,3 +179,28 @@
     .hero p { margin: 10px 0 12px; font-size: 16px; line-height: 1.35; }
     .play-btn { padding: 9px 22px 10px; font-size: 18px; }
 }
+
+/* ---- Convite para instalar: balão do mascote, preso embaixo da tela ---- */
+.install-btn { flex-basis: 100%; max-width: 600px; }
+.menu-actions:has(.install-btn:not([hidden])) { flex-wrap: wrap; }
+.install-tip { position: fixed; z-index: 30; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); max-width: 420px; max-height: calc(100dvh - 70px); margin: 0 auto; padding: 16px 18px 18px; border: 3px solid var(--ink); border-radius: 24px; background: var(--cream); color: var(--ink); box-shadow: 0 7px 0 var(--ink), 0 24px 60px #2b1a2299; animation: tip .45s cubic-bezier(.2, .9, .3, 1.25); }
+.install-tip[hidden], .install-tip [hidden], .install-btn[hidden] { display: none !important; }
+@keyframes tip { from { transform: translateY(120%); } }
+.install-tip > img { position: absolute; left: 14px; top: -46px; height: 104px; }
+.install-tip h2 { margin: 0 40px 2px 96px; font: 400 23px/1.15 'Fredoka One', sans-serif; color: var(--red); }
+.install-tip p { margin: 0 24px 0 96px; font: 700 14px/1.35 Nunito, sans-serif; }
+.install-tip .play-btn { display: block; width: 100%; margin-top: 16px; padding: 13px; font-size: 20px; }
+.install-tip ol { margin: 14px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 8px; }
+.install-tip li { counter-increment: step; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 14px; background: #ffe29a; font: 700 15px/1.3 Nunito, sans-serif; }
+.install-tip li::before { content: counter(step); flex: none; display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; background: var(--red); color: #fff; font: 400 15px 'Fredoka One', sans-serif; }
+.install-tip b { font-weight: 900; }
+.install-tip small { display: block; font-size: 12.5px; }
+.install-tip svg { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: #1467d6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.install-tip .install-note { margin: 12px 2px 0; font-size: 12.5px; }
+/* Celular deitado: passos lado a lado, para caber na altura. */
+@media (max-height: 480px) {
+    .install-tip { max-width: 760px; padding: 12px 16px 14px; }
+    .install-tip ol { margin-top: 10px; }
+    .install-tip ol { grid-template-columns: repeat(3, 1fr); }
+    .install-tip li { align-items: flex-start; font-size: 13.5px; }
+}
