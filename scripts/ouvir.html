@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ouvir o skate</title>
+<style>
+    body { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; background: #fff6e0; color: #2b1a22; font: 16px/1.45 system-ui, sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 24px; } h2 { margin: 22px 0 8px; font-size: 17px; }
+    button { min-height: 46px; margin: 0 6px 8px 0; padding: 8px 16px; border: 0; border-radius: 12px; background: #d93a14; color: #fff; font: inherit; font-weight: 700; } button.soft { background: #ffe09a; color: #2b1a22; }
+    #now { position: sticky; top: 0; padding: 12px 14px; border-radius: 12px; background: #2b1a22; color: #fff6e0; font-variant-numeric: tabular-nums; }
+</style>
+<h1>Ouvir o skate</h1>
+<p id="now" role="status">Escolha uma música. Ela começa 8 segundos antes da emenda.</p>
+<h2>Músicas perto da emenda</h2>
+<button data-song="skate">Fim de tarde e pôr do sol</button><button data-song="skate-noite">Noite e chuva</button>
+<h2>Músicas do começo</h2>
+<button class="soft" data-song="skate" data-from="0">Fim de tarde</button><button class="soft" data-song="skate-noite" data-from="0">Noite</button>
+<h2>Com uma música tocando</h2>
+<button class="soft" id="change">Trocar o clima</button><button class="soft" id="pause">Pausar</button><button class="soft" id="stop">Parar</button>
+<h2>Vinhetas</h2>
+<button class="soft" id="lose">Derrota</button><button class="soft" id="win">Vitória</button>
+<h2>Efeitos</h2>
+<button class="soft" data-fx="pop">Salto</button><button class="soft" data-fx="flip">Giro</button><button class="soft" data-fx="land">Pouso</button><button class="soft" data-fx="duck">Abaixar</button><button class="soft" data-fx="coin">Moeda</button><button class="soft" data-fx="bail">Queda</button><button class="soft" id="wheels">Rodas</button>
+<script src="/js/audio.js"></script>
+<script>
+    const audio = ChefJohnAudio, $ = id => document.getElementById(id), names = { skate: 'Fim de tarde', 'skate-noite': 'Noite e chuva' };
+    let song = null, at = 0, since = 0, paused = 0, rolling = false, ready = null;
+    const open = name => { resume(); rolling = false; return ready = audio.prepareMusic(true, name); };
+    const resume = () => { if (paused) { since += performance.now() - paused; paused = 0; } $('pause').textContent = 'Pausar'; audio.unlock(); };
+    async function play(name, from) { $('now').textContent = 'Baixando…'; await open(name); audio.startMusic(name, from); song = name; at = from; since = performance.now(); }
+    for (const b of document.querySelectorAll('[data-song]')) b.onclick = () => play(b.dataset.song, b.dataset.from ? 0 : audio.songs[b.dataset.song].loopEnd - 8);
+    for (const b of document.querySelectorAll('[data-fx]')) b.onclick = async () => { resume(); if (!ready) await open('skate'); audio.play(b.dataset.fx); };
+    $('change').onclick = () => { if (!song) return; resume(); song = song === 'skate' ? 'skate-noite' : 'skate'; audio.changeMusic(song); at = 0; since = performance.now(); };
+    $('pause').onclick = () => { if (paused) { resume(); return; } paused = performance.now(); audio.pause(); $('pause').textContent = 'Continuar'; };
+    $('stop').onclick = () => { resume(); audio.stopMusic(0.2); audio.roll(0); rolling = false; song = null; $('now').textContent = 'Parado.'; };
+    const ending = (run, text) => async () => { resume(); if (!ready) await open('skate'); run(); audio.roll(0); rolling = false; song = null; $('now').textContent = text; };
+    $('lose').onclick = ending(() => { audio.play('bail'); audio.crashMusic(); }, 'Queda e vinheta de derrota.');
+    $('win').onclick = ending(() => audio.arriveMusic(3), 'Freada de 3 s: a música sai e a vitória entra, com o acorde quando ele ergue os braços.');
+    $('wheels').onclick = async () => { resume(); if (!ready) await open('skate'); rolling = !rolling; audio.roll(rolling ? 260 : 0); };
+    setInterval(() => {
+        if (!song || paused) return;
+        const { loopStart, loopEnd } = audio.songs[song], long = loopEnd - loopStart; let t = at + (performance.now() - since) / 1000, laps = 0;
+        while (t >= loopEnd) { t -= long; laps++; }
+        const left = loopEnd - t, just = laps && t - loopStart < 2;
+        $('now').textContent = `${names[song]}: ${t.toFixed(1)} s. ` + (just ? 'Acabou de passar pela emenda.' : `Emenda em ${left.toFixed(1)} s.`) + (laps ? ` Voltas: ${laps}.` : '');
+    }, 100);
+</script>
+</html>

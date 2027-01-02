@@ -78,6 +78,33 @@ function works(b) { // pilha de blocos do piso com cone
     for (const z of [-0.3, 0.3]) b.box('matte', '#a07a4c', 1.4, 0.05, 0.1, -0.05, 0.025, z);
     b.round('matte', '#f4efe4', 0.7, 0.1, 0.5, 0.04, -0.2, 0.84, 0); cone(b, 0.78, 0.24, 0.95);
 }
+// ---- Suspensos: deixam 1,4 m livres (SkateRules.CLEARANCE) e são altos demais para saltar ----
+function scaffold(b) { // andaime da obra, com a placa que manda abaixar
+    for (const x of [-1.1, 1.1]) for (const z of [-0.62, 0.62]) { b.add('matte', new THREE.CylinderGeometry(0.04, 0.04, 4.9, 8), '#8f9aa6', x, 2.45, z); b.box('matte', dark, 0.2, 0.04, 0.2, x, 0.02, z); }
+    for (const y of [1.5, 3.3]) {
+        for (let k = 0; k < 4; k++) b.round('matte', k % 2 ? '#c98d52' : '#b87a42', 0.56, 0.1, 1.5, 0.02, -0.87 + k * 0.58, y + 0.06, 0);
+        for (let k = 0; k < 8; k++) b.box('hazard', k % 2 ? '#1a1014' : yellow, 0.04, 0.17, 0.19, 1.16, y, -0.665 + k * 0.19);
+    }
+    for (const s of [-1, 1]) { b.box('matte', '#8f9aa6', 0.03, 2.1, 0.04, -1.1, 2.4, 0, s * 0.62); b.box('matte', '#8f9aa6', 0.03, 0.05, 1.24, s * 1.1, 4.2, 0); b.box('matte', '#8f9aa6', 0.03, 0.05, 1.24, s * 1.1, 4.8, 0); }
+    b.round('matte', dark, 0.05, 1.14, 1.14, 0.02, 1.16, 2.42, 0); b.round('hazard', yellow, 0.05, 1.04, 1.04, 0.02, 1.18, 2.42, 0);
+    b.box('hazard', '#1a1014', 0.02, 0.52, 0.15, 1.22, 2.58, 0); for (const s of [-1, 1]) b.box('hazard', '#1a1014', 0.02, 0.15, 0.5, 1.22, 2.22, s * 0.15, s * -0.78);
+    for (let k = 0; k < 3; k++) b.round('matte', ['#c96a45', '#d98a5f', '#b85a3a'][k], 0.5, 0.18, 0.4, 0.02, 0.5, 3.5, -0.4 + k * 0.42);
+}
+function flags(b) { // varais de bandeirinhas baixos, um sobre o outro
+    const colors = ['#e0377a', '#ffb52e', '#1fa39a', '#f2552c', '#7b4fc0', '#58a83e'];
+    for (const x of [-1, 1]) for (const z of [-0.62, 0.62]) for (let k = 0; k < 8; k++) b.add('matte', new THREE.CylinderGeometry(0.05, 0.05, 0.6, 10), k % 2 ? '#fff2d4' : '#d93a24', x, 0.3 + k * 0.6, z);
+    for (let row = 0; row < 5; row++) for (const x of [-0.35, 0.45]) {
+        const y = 2 + row * 0.66;
+        for (const z of [-0.62, 0.62]) b.box('matte', '#7b4a30', 2, 0.05, 0.05, 0, y, z);
+        b.box('matte', '#4a3530', 0.02, 0.03, 1.24, x, y, 0);
+        for (let k = 0; k < 3; k++) {
+            const flag = new THREE.Shape(), w = 0.19, h = 0.44; flag.moveTo(-w, 0); flag.lineTo(w, 0); flag.lineTo(w, -h);
+            for (let i = 0; i < 4; i++) { flag.lineTo(w - (i + 0.5) * w / 2, -h - 0.14); flag.lineTo(w - (i + 1) * w / 2, -h); }
+            for (const [u, v, r] of [[0, -0.2, 0.065], [-0.1, -0.34, 0.03], [0.1, -0.34, 0.03]]) { const hole = new THREE.Path(); hole.absarc(u, v, r, 0, Math.PI * 2, true); flag.holes.push(hole); }
+            b.add('matte', new THREE.ShapeGeometry(flag, 3), colors[(row * 2 + k + (x > 0 ? 1 : 0)) % 6], x, y, -0.4 + k * 0.4, 0, Math.PI / 2, 0);
+        }
+    }
+}
 function ramp(b, width, height) {
     const side = new THREE.Shape([[0, 0], [width, 0], [width, height]].map(([x, y]) => new THREE.Vector2(x, y)));
     b.add('matte', new THREE.ExtrudeGeometry(side, { depth: HALF * 1.7, bevelEnabled: false }).rotateY(Math.PI / 2), '#a35a34', -HALF * 0.85, 0, 0);
@@ -95,7 +122,7 @@ function rubble(b) {
 // Peças que se repetem ao longo do percurso, todas instanciadas.
 export function createPieces(materials, fine, slope) {
     const pools = {};
-    const list = [['walk', paving, 110], ['deck', planks, 60], ['posts', posts, 40], ['works', roughwork, 60], ['edge', b => edge(b, 1), 16], ['start', b => edge(b, -1), 16], ['sign', doubleSign, 6], ['rock', rock, 8], ['bench', bench, 8], ['barrier', barrier, 8], ['pile', works, 8],
+    const list = [['walk', paving, 110], ['deck', planks, 60], ['posts', posts, 40], ['works', roughwork, 60], ['edge', b => edge(b, 1), 16], ['start', b => edge(b, -1), 16], ['sign', doubleSign, 6], ['rock', rock, 8], ['bench', bench, 8], ['barrier', barrier, 8], ['pile', works, 8], ['scaffold', scaffold, 6], ['flags', flags, 6],
         ['ramp', b => ramp(b, slope.width * UNIT, slope.height * UNIT), 4], ['rubble', rubble, 14], ['bunting', b => papelPicado(b, 0), 10]];
     for (const [name, make, max] of list) { const b = new Batch(fine); make(b); pools[name] = b.instances(materials, max); }
     return pools;
@@ -170,5 +197,3 @@ export function createOffshore(materials, fine) {
     root.add(b.build(materials)); root.children[0].children.forEach(m => { m.castShadow = false; });
     return root;
 }
-
-export { HALF };

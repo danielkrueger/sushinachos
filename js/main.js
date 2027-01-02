@@ -110,7 +110,7 @@ const ChefJohnGames = (() => {
             skate: {
                 icon: '🛹',
                 title: 'Nacho no Skate',
-                text: 'Toque na tela para saltar. Toque de novo no ar para o salto duplo.'
+                text: 'Toque para saltar e de novo no ar para o salto duplo. Deslize para baixo para se abaixar.'
             },
             ninja: {
                 icon: '⚔️',
@@ -132,7 +132,7 @@ const ChefJohnGames = (() => {
             skate: {
                 icon: '🛹',
                 title: 'Nacho no Skate',
-                text: 'Espaço, ↑, W ou clique para saltar. De novo no ar: salto duplo.'
+                text: 'Espaço, ↑, W ou clique: saltar; de novo no ar, salto duplo. ↓ ou S: abaixar.'
             },
             ninja: {
                 icon: '⚔️',
@@ -413,7 +413,7 @@ const ChefJohnGames = (() => {
 
     function handleTouchMove(e) {
         e.preventDefault();
-        if (isPaused || !currentGame) return;
+        if (isPaused || held || !currentGame) return;
         const t = e.touches[0];
         const c = getCanvasCoords(t.clientX, t.clientY);
         if (currentGame.onTouchMove) currentGame.onTouchMove(c.x, c.y, e);
@@ -421,7 +421,7 @@ const ChefJohnGames = (() => {
 
     function handleTouchEnd(e) {
         e.preventDefault();
-        if (isPaused || !currentGame) return;
+        if (isPaused || held || !currentGame) return;
         // Pass end coordinates via changedTouches
         let cx = 0, cy = 0;
         if (e.changedTouches && e.changedTouches.length > 0) {
@@ -529,6 +529,7 @@ const ChefJohnGames = (() => {
         if (stop) {
             if (!held && window.ChefJohnAudio) window.ChefJohnAudio.pause();
             held = true;
+            currentGame?.onTouchEnd?.(0, 0);
             cancelAnimationFrame(animationFrameId);
         } else if (held) {
             if (currentGameType === 'skate') releaseTimer = setTimeout(release, RELEASE);
@@ -755,9 +756,11 @@ const ChefJohnGames = (() => {
         if (!audio || !run) return;
         const moment = run.state + run.stage;
         if (moment !== musicMoment) {
+            const going = musicMoment.startsWith('playing');
             musicMoment = moment;
             musicPace = 'normal';
-            if (run.state === 'playing') audio.startMusic(stage3d.musicFor(run.stage));
+            // No skate o clima muda sem parar a partida: a música passa de uma para a outra em vez de recomeçar.
+            if (run.state === 'playing') audio[going ? 'changeMusic' : 'startMusic'](stage3d.musicFor(run.stage));
             else if (run.state === 'arriving') {
                 audio.normalMusic();
                 // Freada uniforme até parar: o tempo que falta é o dobro da distância pela velocidade.
@@ -803,15 +806,17 @@ const ChefJohnGames = (() => {
         cancelAnimationFrame(animationFrameId);
         document.getElementById('pause-overlay').classList.add('hidden');
         isPaused = false;
+        if (held) return; // release() religa o som e retoma
         if (window.ChefJohnAudio) window.ChefJohnAudio.unlock();
-        if (held) return;
         lastTime = performance.now();
         animationFrameId = requestAnimationFrame(gameLoop);
     }
 
     function handleGameOver(score) {
         if (finished) return;
-        if (window.ChefJohnAudio) window.ChefJohnAudio.play('gameover');
+        // Quem chegou ao fim do skate fica com a vinheta da vitória.
+        const won = currentGameType === 'skate' && !currentGame?.hitObject;
+        if (window.ChefJohnAudio && !won) window.ChefJohnAudio.play('gameover');
         finished = true;
         isPaused = true;
         score = Math.max(0, Math.floor(score));

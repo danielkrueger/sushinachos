@@ -53,7 +53,7 @@ export async function createStage({ host, quality, onLost }) {
     const matrix = new THREE.Matrix4(), spin = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), size = new THREE.Vector3(1, 1, 1), right = new THREE.Vector3(), over = new THREE.Vector3();
     const along = new THREE.Quaternion().setFromAxisAngle(up, Math.PI / 2), still = new THREE.Quaternion();
     const put = (pool, z, y = TOP, x = 0, stretch = 1, turn = still) => pool.put(matrix.compose(place.set(x, y, z), turn, size.set(1, 1, stretch)));
-    const MODEL = { rock: 'rock', bench: 'bench', barrier: 'barrier', works: 'pile' };
+    const MODEL = { rock: 'rock', bench: 'bench', barrier: 'barrier', works: 'pile', scaffold: 'scaffold', flags: 'flags' };
     function placeWorld() {
         const at = x => -(x - rules.x) * UNIT, d = rules.x * UNIT, finish = at(rules.finish());
         for (const p of pools) p.begin();
@@ -89,10 +89,10 @@ export async function createStage({ host, quality, onLost }) {
         sun.target.position.set(-2, 0, -8).addScaledVector(right, snap(right.z)).addScaledVector(over, snap(over.z)); sun.position.copy(SUN_LIGHT).multiplyScalar(60).add(sun.target.position);
     }
 
-    // Segundos até o próximo vão ou obstáculo que pede salto.
-    function ahead() {
+    // Segundos até o próximo vão ou obstáculo; jumping: só o que pede salto.
+    function ahead(jumping) {
         let near = Infinity;
-        rules.platforms.forEach((p, i) => { if (p.obstacle && p.obstacle.x > rules.x) near = Math.min(near, p.obstacle.x - 30 - rules.x); const end = p.x + p.width; if (!p.ramp && rules.platforms[i + 1] && end > rules.x) near = Math.min(near, end - rules.x); });
+        rules.platforms.forEach((p, i) => { if (p.obstacle && p.obstacle.x > rules.x && !(jumping && SkateRules.HANGING[p.obstacle.kind])) near = Math.min(near, p.obstacle.x - 30 - rules.x); const end = p.x + p.width; if (!p.ramp && rules.platforms[i + 1] && end > rules.x) near = Math.min(near, end - rules.x); });
         return near / rules.speed;
     }
     function animate(dt) {
@@ -107,8 +107,9 @@ export async function createStage({ host, quality, onLost }) {
             if (trick >= 0 && trick < TRICK) { pose = 'trick'; phase = trick / TRICK; } else { pose = 'air'; phase = clamp(0.5 - r.velocity / 860, 0, 1); }
         } else if (!menu) {
             if (airborne) { airborne = false; landed = 0; effects.dust(0, 0.35, 6, speed); push = 0; rest = 0.9; }
-            landed += dt; const left = ahead();
-            if (left < 0.34) { pose = 'crouch'; phase = (0.34 - left) / 0.2; push = 0; rest = 0.7; }
+            landed += dt; const left = ahead(), hop = ahead(true);
+            if (r.duck > 0) { pose = 'duck'; push = 0; rest = 0.7; }
+            else if (hop < 0.34) { pose = 'crouch'; phase = (0.34 - hop) / 0.2; push = 0; rest = 0.7; }
             else if (landed < 0.3) { pose = 'land'; phase = landed / 0.3; }
             else if (push > 0) { push -= dt; pose = 'push'; phase = 1 - push / PUSH; if (phase > 0.25 && phase < 0.6) effects.dust(0.18, 0.35, 1, speed); }
             else if ((rest -= dt) <= 0 && left > 1.15 && r.state === 'playing') { push = PUSH; rest = 1.5; pose = 'push'; }
@@ -163,7 +164,8 @@ export async function createStage({ host, quality, onLost }) {
     const self = {
         game: 'skate', draw, resize, lost: view.lost, dispose: view.dispose,
         coin(y) { effects.coin(0.3, y); },
-        musicFor: () => mood.music,
+        // Fim de tarde e pôr do sol com uma música; noite e chuva com a outra.
+        musicFor: stage => stage % 4 < 2 ? 'skate' : 'skate-noite',
         createGame: (w, h, done) => new Skate3D(self, w, h, done),
         get level() { return view.level; }
     };
@@ -174,7 +176,7 @@ export async function createStage({ host, quality, onLost }) {
 // Uma partida: as regras de SkateRules com o desenho do cenário. Mesma interface de Runner3D (game.js).
 class Skate3D extends SkateRules {
     constructor(stage, w, h, done) { super(w, h, done); this.stage3d = stage; this.elapsed = 0; this.intro = true; this.view = Object.create(this); stage.resize(w, h); }
-    advance(dt) { this.intro = false; this.elapsed += dt; super.advance(dt); }
+    advance(dt) { this.intro = false; this.elapsed += dt; super.advance(dt); if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.roll(this.grounded && ['playing', 'arriving'].includes(this.state) ? this.speed : 0); }
     preview(dt) { this.elapsed += dt; this.render(); }
     render() {
         const dt = this.elapsed; this.elapsed = 0; Object.assign(this.view, this.drawn());

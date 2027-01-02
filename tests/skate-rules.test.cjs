@@ -21,7 +21,7 @@ test('a single jump stays near 84 units, as in the original',()=>{
 });
 test('space, up arrow, W, touch and click all jump; other keys do nothing',()=>{
  for(const key of [' ','ArrowUp','w','W']){const r=lay();r.onKeyDown(key);assert.equal(r.jumps,1,key);}
- const r=lay();r.onKeyDown('ArrowDown');r.onKeyDown('a');assert.equal(r.jumps,0);r.onTouchStart(3,4);assert.equal(r.jumps,1);
+ const r=lay();r.onKeyDown('a');assert.equal(r.jumps,0);r.onTouchStart(3,4);assert.equal(r.jumps,1);
 });
 test('rolling off an edge leaves one air jump, and falling ends the play once',()=>{
  let ended=0;const r=lay(floor(-800,820));r.onGameOver=()=>{ended++;};
@@ -39,6 +39,30 @@ test('every obstacle crashes who stays on the ground and lets a single jump pass
    const jumped=run(road(),2.5,q=>{if(400-q.x<speed*.4)q.jumps===0&&q.x<400&&q.act('J');});assert.equal(jumped.state,'playing',`${kind} a ${speed}`);
   }
  }
+});
+test('what hangs over the way crashes who stands or jumps, and lets a ducked mascot pass',()=>{
+ for(const kind of Object.keys(SkateRules.HANGING))for(const speed of [220,300]){
+  const road=()=>{const r=lay(floor(-800,1e6,{obstacle:{kind,x:400}}));r.speed=speed;r.passes=speed>220?80:0;return r;};
+  assert.equal(run(road(),3).hitObject.kind,kind);
+  for(const far of [.2,.3,.4,.5,.6,.7])assert.equal(run(road(),2.5,q=>{if(400-q.x<speed*far&&q.x<400&&q.jumps<2&&q.velocity<20)q.act('J');}).hitObject?.kind,kind,`salto duplo a ${far} s`);
+  for(const far of [.2,.3,.4])assert.equal(run(road(),2.5,q=>{if(!q.duck&&400-q.x<speed*far&&q.x<400)q.act('D');}).state,'playing',`${kind} a ${speed}, ${far} s antes`);
+ }
+});
+test('ducking lasts 0.7 s on the ground, pulls down who is in the air and is undone by a jump',()=>{
+ const r=lay();r.act('D');assert.equal(r.tall,50);run(r,.65);assert.ok(r.duck>0);run(r,.1);assert.ok(r.duck<=0);assert.equal(r.tall,82);
+ r.act('J');run(r,.1);assert.ok(r.height>30);r.act('D');assert.equal(r.duck,.7);run(r,.1);assert.ok(r.grounded&&r.duck>.6);
+ r.act('J');assert.equal(r.duck,0);assert.match(r.actions,/^0D\d+J\d+D\d+J$/);
+});
+test('down arrow, S and a swipe down duck; a tap jumps when lifted or after 70 ms',()=>{
+ for(const key of ['ArrowDown','s','S']){const r=lay();r.onKeyDown(key);assert.equal(r.actions,'0D',key);}
+ const swipe=lay();swipe.onTouchStart(9,50,{});swipe.onTouchMove(9,57);assert.equal(swipe.actions,'');swipe.onTouchMove(9,64);swipe.onTouchEnd(9,90,{});swipe.advance(.2);assert.equal(swipe.actions,'0D');
+ const tap=lay();tap.onTouchStart(9,50,{});tap.onTouchEnd(9,50,{});tap.advance(.2);assert.equal(tap.actions,'0J');
+ const gone=lay();gone.onTouchStart(9,50,{});gone.onTouchEnd(0,0);gone.advance(.2);assert.equal(gone.actions,'');
+ const hold=lay();hold.onTouchStart(9,50,{});hold.advance(.04);assert.equal(hold.actions,'');hold.advance(.04);assert.match(hold.actions,/^\dJ$/);hold.onTouchMove(9,70);hold.onTouchEnd(9,70,{});assert.match(hold.actions,/^\dJ$/);
+ const slow=lay();slow.onTouchStart(9,50,{});slow.advance(.1);slow.onTouchMove(9,80);slow.onTouchEnd(9,90,{});assert.match(slow.actions,/^\d+J\d+D$/);slow.advance(.1);assert.ok(slow.grounded&&slow.duck>0);
+});
+test('each move has its sound, and the landing is heard once',()=>{
+ const r=lay(),heard=[];r.sound=name=>heard.push(name);r.act('J');run(r,.2);r.act('J');run(r,2);r.act('D');assert.deepEqual(heard,['pop','flip','land','duck']);
 });
 test('a coin is collected only once, and the high one asks for a double jump',()=>{
  for(const [height,taps,want] of [[105,0,0],[105,1,10],[220,1,0],[220,2,10]]){
@@ -66,7 +90,7 @@ test('the course has short, medium and long floors, wide gaps, ramps, every obst
    if(i)assert.ok(Math.abs(p.x-p.gap-course[i-1].x-course[i-1].width)<1e-6);if(p.wide)assert.equal(p.obstacle,null);});
   assert.ok(course.at(-1).home);assert.ok(course.at(-1).x+course.at(-1).width>r.finish()+2000);
  }
- for(const k of ['deck','walk','works','ramp','rock','bench','barrier',105,220])assert.ok(seen.has(k),String(k));
+ for(const k of ['deck','walk','works','ramp','rock','bench','barrier','scaffold','flags',105,220])assert.ok(seen.has(k),String(k));
 });
 test('speed eases up to the level limit and stops at 300',()=>{
  const r=lay();r.passes=8;run(r,1);assert.ok(r.speed>223&&r.speed<225);run(r,2);assert.equal(r.speed,228);r.passes=500;assert.equal(r.topSpeed(),300);

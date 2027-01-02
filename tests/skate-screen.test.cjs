@@ -7,7 +7,7 @@ const main=fs.readFileSync('js/main.js','utf8').replaceAll('\r\n','\n');
 const piece=name=>main.match(new RegExp(`    function ${name}\\([\\s\\S]*?\\n    \\}`))[0];
 
 // The real loop, hold and input functions of main.js around the real rules, with a clock moved by hand.
-function screen(seed,jumps){
+function screen(seed,moves){
  const frames=new Map(),timers=new Map(),log=[];let id=0,now=0;
  const element=()=>({textContent:'',classList:{toggle(){},contains:()=>false}}),elements={};
  const document={getElementById:n=>elements[n]??=element()};
@@ -21,12 +21,12 @@ function screen(seed,jumps){
  ${['checkOrientation','release','gameLoop','handleTouchStart','handlePointerStart','handleKeyDown'].map(piece).join('\n')}
  this.api={set game(g){currentGame=g},turn(v){upright.matches=v;checkOrientation()},begin(){animationFrameId=requestAnimationFrame(gameLoop)},tap(){handleTouchStart({preventDefault(){},touches:[{clientX:1,clientY:1}]});handlePointerStart(1,1);handleKeyDown({key:' ',preventDefault(){}})},get elapsed(){return playElapsed}}`,scope);
  const run=new SkateRules(1,1,()=>{},seed);run.render=()=>{};let next=0;const update=run.update;
- run.update=dt=>{while(jumps[next]===run.tick){run.act('J');next++;}update.call(run,dt);};
+ run.update=dt=>{while(moves[next]?.[0]===run.tick)run.act(moves[next++][1]);update.call(run,dt);};
  scope.api.game=run;
  return {run,log,api:scope.api,frame(ms=1000/60){now+=ms;const list=[...frames.values()];frames.clear();list.forEach(f=>f(now));},wait(){now+=800;const list=[...timers.values()];timers.clear();list.forEach(f=>f());}};
 }
 test('turning the phone in the middle of a play loses nothing',()=>{
- const {jumps}=solve(5),whole=play(5,jumps),s=screen(5,jumps),{run}=s;
+ const {moves}=solve(5),whole=play(5,moves),s=screen(5,moves),{run}=s;
  s.api.begin();
  for(let turn=0;run.state!=='ended';turn++){
   for(let i=0;i<97&&run.state!=='ended';i++)s.frame();

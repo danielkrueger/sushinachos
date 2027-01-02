@@ -5,7 +5,7 @@
 // Any change in the result of a play must raise VERSION.
 // Heights (height, coin, ramp) grow upwards from the ground; x grows in the direction of travel.
 class SkateRules {
-    static VERSION=1;
+    static VERSION=2;
     static STEP=1/120;
     static LENGTH=700; // meters until the arrival. Short on purpose: the trial stretch of stage 1
     static LOOKAHEAD=2400; // units laid ahead of the mascot, always beyond the widest screen
@@ -17,11 +17,18 @@ class SkateRules {
     static RAMP={width:90,height:26,lift:470};
     // Half width and height of what makes the mascot crash. None is bigger than the rock of the original.
     static SIZES={rock:[22,38],bench:[22,30],barrier:[14,38],works:[20,36]};
+    // Half width of what hangs over the way, too tall to jump: only a ducked mascot fits under it.
+    static HANGING={scaffold:24,flags:24};
+    static CLEARANCE=56;
+    static LOW=50;  // height of the mascot while ducked
+    static DUCK=.7; // seconds ducked, counted on the ground
+    static DIVE=650; // speed of the fall when ducking in the air
+    static SWIPE=.07; // seconds a finger has to show it is a swipe down; then it is a jump
     constructor(w, h, onGameOver, seed) {this.onGameOver=onGameOver;this.start(seed);}
     start(seed=Math.floor(Math.random()*2**32)) {
         this.rng=seed|0;this.tick=0;this.clock=0;this.actions='';this.noted=0;
         this.state='playing';this.stage=0;this.score=0;this.coins=0;this.x=0;this.speed=220;this.passes=0;
-        this.height=0;this.velocity=0;this.jumps=0;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
+        this.height=0;this.velocity=0;this.jumps=0;this.duck=0;this.ducks=false;this.press=null;this.grounded=true;this.crashTime=0;this.arrivalTime=0;this.braking=0;this.hitObject=null;
         this.platforms=[{x:-800,width:1350,kind:'walk',gap:0,obstacle:null,coin:null,ramp:false}];
         this.fillCourse();
         this.from={x:0,height:0};
@@ -33,6 +40,7 @@ class SkateRules {
         return ((t^t>>>14)>>>0)/4294967296;
     }
     advance(dt) {
+        if(this.press&&!this.press.late&&(this.press.time+=dt)>=SkateRules.SWIPE) {this.press.late=true;this.act('J');}
         this.clock+=dt;
         while(this.clock>=SkateRules.STEP&&this.state!=='ended') {
             this.clock-=SkateRules.STEP;
@@ -46,7 +54,7 @@ class SkateRules {
         return {x:this.from.x+(this.x-this.from.x)*k,height:this.from.height+(this.height-this.from.height)*k};
     }
     act(move) {
-        if(this.state!=='playing'||move!=='J'||!this.leap())return;
+        if(this.state!=='playing'||!(move==='J'?this.leap():move==='D'&&this.crouch()))return;
         this.actions+=(this.tick-this.noted)+move;this.noted=this.tick;
     }
     report() {return {rules:SkateRules.VERSION,steps:this.tick,actions:this.actions};}
@@ -68,8 +76,11 @@ class SkateRules {
                 ?100+this.random()*Math.min(60,this.speed*.2)
                 :85+this.random()*Math.min(75,this.speed*.25);
             // Some wide gaps come after a ramp, which already gives the first jump. Its platform has no obstacle near it.
-            if(wide&&last.width>=380&&this.platforms.length>1&&this.random()<.6) {last.ramp=true;last.obstacle=null;}
-            const obstacle=!short&&!wide&&this.random()<.55?['rock','bench','barrier','works'][Math.floor(this.random()*4)]:null;
+            if(wide&&last.width>=380&&this.platforms.length>1&&!SkateRules.HANGING[last.obstacle?.kind]&&this.random()<.6) {last.ramp=true;last.obstacle=null;}
+            let obstacle=!short&&!wide&&this.random()<.55?['rock','bench','barrier','works','scaffold','flags','scaffold','flags'][Math.floor(this.random()*8)]:null;
+            // The first place to duck comes early in every play.
+            if(!this.ducks&&end>2200&&!short&&!wide)obstacle=this.random()<.5?'scaffold':'flags';
+            if(SkateRules.HANGING[obstacle])this.ducks=true;
             const next={x:end+gap,width,gap,wide,kind:short?'deck':wide?'works':'walk',ramp:false,
                 obstacle:obstacle&&{kind:obstacle,x:end+gap+width*.6},
                 coin:{x:end+gap+width*.3,height:!short&&this.random()<.35?220:105,taken:false}};
@@ -87,8 +98,11 @@ class SkateRules {
     // ---- Play ----
     leap() {
         if(this.jumps>=2)return false;
-        this.velocity=SkateRules.JUMP;this.jumps++;this.grounded=false;this.sound('jump');return true;
+        this.velocity=SkateRules.JUMP;this.jumps++;this.duck=0;this.grounded=false;this.sound(this.jumps>1?'flip':'pop');return true;
     }
+    // In the air it pulls the mascot down, already ducked: a swipe taken for a jump at first still works.
+    crouch() {this.duck=SkateRules.DUCK;if(!this.grounded)this.velocity=Math.min(this.velocity,-SkateRules.DIVE);this.sound('duck');return true;}
+    get tall() {return this.duck>0?SkateRules.LOW:SkateRules.TALL;}
     update(dt) {
         if(this.state==='ended')return;
         this.tick++;
@@ -103,22 +117,23 @@ class SkateRules {
             const end=p.x+p.width,over=this.x+half>p.x&&this.x-half<end;
             if(over) {
                 const floor=this.floorOf(p,this.x);
-                if(wasGrounded&&this.velocity<=0||this.velocity<=0&&before>=-.01&&this.height<=floor) {this.height=floor;this.velocity=0;this.jumps=0;this.grounded=true;}
+                if(wasGrounded&&this.velocity<=0||this.velocity<=0&&before>=-.01&&this.height<=floor) {this.height=floor;this.velocity=0;this.jumps=0;this.grounded=true;if(!wasGrounded)this.sound('land');}
                 else if(this.height<-1) {this.crash('wall');return;}
                 // The end of a ramp throws the mascot up; one jump is left in the air.
-                if(p.ramp&&this.grounded&&this.x>=end-1) {this.velocity=SkateRules.RAMP.lift;this.jumps=1;this.grounded=false;this.sound('jump');}
+                if(p.ramp&&this.grounded&&this.x>=end-1) {this.velocity=SkateRules.RAMP.lift;this.jumps=1;this.grounded=false;this.sound('pop');}
             }
             const o=p.obstacle;
             if(o) {
-                const [wide,tall]=SkateRules.SIZES[o.kind];
-                if(this.x+half>o.x-wide&&this.x-half<o.x+wide&&this.height<tall) {this.crash(o.kind);return;}
+                const hanging=SkateRules.HANGING[o.kind],[wide,tall]=hanging?[hanging]:SkateRules.SIZES[o.kind];
+                if(this.x+half>o.x-wide&&this.x-half<o.x+wide&&(hanging?this.height+this.tall>SkateRules.CLEARANCE:this.height<tall)) {this.crash(o.kind);return;}
             }
             const c=p.coin;
-            if(c&&!c.taken&&Math.abs(this.x-c.x)<32&&this.height<c.height+18&&this.height+SkateRules.TALL>c.height-18) {c.taken=true;this.coins+=10;this.sound('coin');this.onCoin(c);}
+            if(c&&!c.taken&&Math.abs(this.x-c.x)<32&&this.height<c.height+18&&this.height+this.tall>c.height-18) {c.taken=true;this.coins+=10;this.sound('coin');this.onCoin(c);}
             if(!p.passed&&end<this.x-half) {p.passed=true;this.passes++;}
         }
         // Rolling off an edge leaves the same single air jump as after a first jump.
         if(!this.grounded)this.jumps=Math.max(1,this.jumps);
+        else if(this.duck>0)this.duck-=dt;
         this.updateScore();
         if(this.height<=-SkateRules.FALL) {this.height=-SkateRules.FALL;this.crash('gap');return;}
         if(this.x>=this.finish()-500&&this.grounded) {this.state='arriving';this.braking=this.speed*this.speed/(2*(this.finish()-this.x));return;}
@@ -138,7 +153,7 @@ class SkateRules {
         if(this.arrivalTime>=3.2) {this.state='ended';this.onGameOver(this.score);}
     }
     crash(kind) {
-        this.hitObject={kind};this.state='gameover';this.crashTime=0;this.updateScore();this.sound('damage');
+        this.hitObject={kind};this.state='gameover';this.crashTime=0;this.updateScore();this.sound('bail');
     }
     crashing(dt) {
         this.crashTime+=dt;
@@ -150,8 +165,13 @@ class SkateRules {
     sound(name) {if(typeof ChefJohnAudio!=='undefined')ChefJohnAudio.play(name);}
     // Drawing hook: a coin was just collected.
     onCoin() {}
-    onTouchStart() {this.act('J');}
-    onKeyDown(key) {if([' ','ArrowUp','w','W'].includes(key))this.act('J');}
+    // A click jumps at once. A finger may be starting a swipe down: it jumps when lifted or after SWIPE seconds.
+    onTouchStart(x,y,touch) {if(touch)this.press={y,time:0};else this.act('J');}
+    // After the jump only a clear swipe counts, not a thumb that slides a little.
+    onTouchMove(x,y) {if(this.press&&y-this.press.y>=(this.press.late?24:8)) {this.press=null;this.act('D');}}
+    // Without a touch (pause, phone stood up, touch cancelled) the press is only forgotten.
+    onTouchEnd(x,y,touch) {const press=this.press;this.press=null;if(touch&&press&&!press.late)this.act('J');}
+    onKeyDown(key) {if([' ','ArrowUp','w','W'].includes(key))this.act('J');else if(['ArrowDown','s','S'].includes(key))this.act('D');}
     resize() {}
     destroy() {this.state='ended';this.onGameOver=null;}
 }

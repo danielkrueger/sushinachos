@@ -105,6 +105,14 @@ export function createSkater() {
                 arm(BACK, 0.92 - 0.1 * k, -0.1 - 0.75 * k, -0.15); arm(FRONT, 0.95 - 0.15 * k, 0.2 - 0.35 * k, -0.15);
                 return 0.95;
             },
+            // Abaixado: passa por baixo do andaime e do varal com o corpo jogado para trás, quase deitado sobre a prancha.
+            duck(phase, time) {
+                const sway = Math.sin(time * 9) * 0.03;
+                hips.position.set(0.2, DECK + 0.36, 0); hips.rotation.z = 1.2 + sway; body.rotation.set(0.05, LOOK * 0.6, 0.12);
+                stand(back, -0.2); stand(front, 0.3, { yaw: 1.25 });
+                arm(BACK, 1.3, -0.2, 0.1); arm(FRONT, 0.45 + sway * 3, 0.5, 0.2);
+                return 1;
+            },
             // No ar: bico para cima na subida, prancha nivelando na descida. phase: 0 na saída, 0,5 no alto, 1 perto do chão.
             air(phase) {
                 const rise = 1 - smoothstep(phase, 0.3, 0.95), pop = smoothstep(phase, 0, 0.12);

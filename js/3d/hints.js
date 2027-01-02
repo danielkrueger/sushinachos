@@ -36,7 +36,7 @@ export function createGuide() {
     };
 }
 
-// Gestos do skate: um toque no primeiro vão e no primeiro obstáculo; dois no primeiro vão largo.
+// Gestos do skate: um toque no primeiro vão ou obstáculo, dois no primeiro vão largo e deslizar para baixo no primeiro obstáculo suspenso.
 export function createSkateGuide() {
     const learned = new Set(); let watching = null;
     return rules => {
@@ -47,11 +47,13 @@ export function createSkateGuide() {
             rules.platforms.forEach((p, i) => {
                 const next = rules.platforms[i + 1], edge = p.x + p.width, o = p.obstacle;
                 if (watching) return;
-                if (o && o.x - 30 > rules.x && !learned.has('tap') && (o.x - 30 - rules.x) / rules.speed < WARN) watching = { way: 'tap', x: o.x - 30, end: o.x + 30 };
+                const way = o && SkateRules.HANGING[o.kind] ? 'down' : 'tap';
+                if (o && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.speed < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
                 else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.speed < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
             });
         }
-        if (!watching || watching.way === 'tap' && !rules.grounded) return null;
+        if (!watching || watching.way === 'tap' && !rules.grounded || watching.way === 'down' && rules.duck > 0) return null;
+        if (watching.way === 'down') return { way: 'down', now: (watching.x - rules.x) / rules.speed < 0.3 };
         // No ar, sobre o vão largo, o segundo toque é pedido no alto do primeiro salto.
         if (!rules.grounded) return rules.jumps < 2 ? { way: 'twice', now: rules.velocity < 120 } : null;
         return { way: watching.way, now: (watching.x - rules.x) / rules.speed < 0.3 };

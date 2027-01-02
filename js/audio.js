@@ -1,5 +1,5 @@
 // Tiny generated sound effects, keeping the games self-contained and fast to load,
-// plus the recorded music of the 3D run (assets/audio).
+// plus the recorded music of the 3D games (assets/audio).
 window.ChefJohnAudio = (() => {
     const MUSIC_VOLUME = 0.35;
     // No turbo a música acelera sem mudar o tom (playbackRate subiria o tom e soaria desafinado).
@@ -15,9 +15,18 @@ window.ChefJohnAudio = (() => {
     // Trilhas: antes do início do loop vem a abertura, tocada uma vez; depois do fim, só folga. Qual toca em cada etapa: MOODS, em js/3d/atmosphere.js.
     const SONGS = {
         corrida: { loopStart: 2.887833, loopEnd: 92.887833 },
-        seaside: { loopStart: 10.6, loopEnd: 78.1 }
+        seaside: { loopStart: 10.6, loopEnd: 78.1 },
+        skate: { loopStart: 40.386, loopEnd: 91.586 },
+        'skate-noite': { loopStart: 12.447854, loopEnd: 94.733563 }
     };
-    const JINGLES = { arrival: 'chegada', gameover: 'fim-de-jogo' };
+    // O som de cada jogo com música. crash: saída da música e espera até a vinheta, que entra quando o som da queda acaba.
+    // finale: o acorde final da vitória, aos 2,6 s do arquivo, cai com o mascote de braços erguidos, 0,4 s depois de parar.
+    const KITS = {
+        runner: { songs: ['corrida', 'seaside'], turbo: true, jingles: { arrival: 'chegada', gameover: 'fim-de-jogo' }, crash: [CRASH_FADE, GAMEOVER_DELAY] },
+        // Sem versão acelerada, e a segunda música só baixa quando o clima pede (changeMusic).
+        skate: { songs: ['skate', 'skate-noite'], turbo: false, jingles: { arrival: 'skate-vitoria', gameover: 'skate-derrota' }, crash: [0.25, 0.35], finale: 0.4 - 2.6 }
+    };
+    const CHANGE_FADE = 1.8;                          // passagem entre duas músicas quando o clima muda no meio da partida
     const MUTE_KEY = 'sushinachosMuted';
 
     let audioContext = null;
@@ -88,6 +97,44 @@ window.ChefJohnAudio = (() => {
         source.start(now);
     }
 
+    // Batida de madeira ou raspada: um ruído curto que passa de uma frequência a outra.
+    function knock(volume, length, from, to, offset = 0) {
+        const ctx = ensureContext();
+        if (!ctx) return;
+        const start = ctx.currentTime + offset, source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+        const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * length), ctx.sampleRate), data = noise.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        source.buffer = noise;
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(from, start);
+        filter.frequency.exponentialRampToValueAtTime(to, start + length);
+        gain.gain.setValueAtTime(volume, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + length);
+        source.connect(filter).connect(gain).connect(master);
+        source.start(start);
+    }
+
+    // Rodas do skate: um ruído contínuo com a batida das emendas do piso, que acelera com a velocidade. Zero (no ar) silencia.
+    let wheels = null;
+    function roll(speed) {
+        if (!withMusic || !audioContext || held || !wheels && !speed) return;
+        if (!wheels) {
+            const rate = audioContext.sampleRate, noise = audioContext.createBuffer(1, rate, rate), data = noise.getChannelData(0);
+            for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (0.4 + 0.6 * Math.exp(-(i / rate % 0.125) * 70));
+            wheels = { source: audioContext.createBufferSource(), gain: audioContext.createGain(), speed: 0 };
+            const filter = audioContext.createBiquadFilter();
+            filter.type = 'bandpass'; filter.frequency.value = 620; filter.Q.value = 0.7;
+            wheels.source.buffer = noise; wheels.source.loop = true; wheels.gain.gain.value = 0;
+            wheels.source.connect(filter).connect(wheels.gain).connect(master);
+            wheels.source.start();
+        }
+        if (speed ? Math.abs(speed - wheels.speed) < 4 : !wheels.speed) return;
+        const now = audioContext.currentTime;
+        wheels.speed = speed;
+        wheels.gain.gain.setTargetAtTime(speed ? 0.28 + 0.42 * Math.min(1, speed / 300) : 0, now, 0.02);
+        if (speed) wheels.source.playbackRate.setTargetAtTime(0.35 + speed / 340, now, 0.05);
+    }
+
     function vibrate(pattern) {
         try {
             if (navigator.vibrate) navigator.vibrate(pattern);
@@ -118,6 +165,24 @@ window.ChefJohnAudio = (() => {
             } else if (name === 'damage') {
                 tone(150, .16, 'sawtooth', .26, 0, 75);
                 vibrate([28, 18, 36]);
+            } else if (name === 'pop') { // a rabeta bate no piso e o skate sobe
+                knock(.8, .05, 2200, 900);
+                tone(150, .09, 'triangle', .3, 0, 320);
+            } else if (name === 'flip') { // a prancha gira embaixo dos pés
+                knock(.9, .06, 2400, 1200);
+                knock(1.2, .32, 600, 2600, .04);
+            } else if (name === 'land') {
+                tone(130, .12, 'sine', .4, 0, 60);
+                knock(.7, .06, 900, 400);
+                knock(.45, .05, 1300, 700, .055);
+            } else if (name === 'duck') {
+                knock(1.2, .24, 1100, 350);
+            } else if (name === 'bail') {
+                tone(170, .26, 'sawtooth', .26, 0, 55);
+                knock(.9, .1, 1400, 300);
+                knock(.6, .07, 1800, 700, .13);
+                knock(.4, .06, 1500, 600, .24);
+                vibrate([28, 18, 36]);
             } else if (name === 'gameover') {
                 // Na corrida 3D a vinheta já entrou logo após a batida (crashMusic).
                 if (jingle?.name !== 'gameover' && !playJingle('gameover')) {
@@ -129,9 +194,11 @@ window.ChefJohnAudio = (() => {
         } catch (_) { /* audio is optional */ }
     }
 
-    // ---- Música da corrida ----
+    // ---- Música ----
     const buffers = {}, loading = new Set();
     let withMusic = false;  // a partida atual tem música
+    let kit = KITS.runner;  // o som do jogo aberto
+    let leaving = null;     // música que está saindo na troca de clima
     let wanted = null;      // nome da trilha que deveria estar tocando agora
     let race = null, jingle = null; // jingle: vinheta de chegada ou de fim de jogo
 
@@ -146,7 +213,7 @@ window.ChefJohnAudio = (() => {
             // Contexto só para decodificar: não depende do primeiro toque do jogador.
             const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
             buffers[name] = await new Offline(1, 1, 48000).decodeAudioData(bytes);
-            if (name === wanted && !race) startMusic(name);
+            if (name === wanted && race?.song !== name) race ? changeMusic(name) : startMusic(name);
         } catch (error) {
             console.warn('Música indisponível:', name, error);
         }
@@ -185,14 +252,30 @@ window.ChefJohnAudio = (() => {
         playing.source.stop();
     }
 
-    // Começa do zero: início da corrida e de cada etapa.
-    function startMusic(song) {
+    // Começa do zero: início da corrida e de cada etapa. from, em segundos da música, serve para ouvir a emenda (scripts/ouvir.html).
+    function startMusic(song, from = 0) {
         wanted = song;
         if (!withMusic || !buffers[song] || !ensureContext()) return;
         cut(race);
         if (jingle) { fadeOut(jingle, 0.6); jingle = null; }
         race = voice(buffers[song]);
         race.song = song;
+        playTrack(1, 0, from);
+    }
+
+    // O clima mudou no meio da partida: uma música sai enquanto a outra entra. Se a nova ainda não baixou, a atual segue até ela chegar.
+    function changeMusic(song) {
+        wanted = song;
+        if (!withMusic || race?.song === song) return;
+        if (!buffers[song]) { load(song); return; }
+        if (!race) { startMusic(song); return; }
+        cut(leaving);
+        leaving = race;
+        fadeOut(leaving, CHANGE_FADE);
+        race = voice(buffers[song]);
+        race.song = song;
+        race.gain.gain.value = 0;
+        glide(race.gain.gain, 1, CHANGE_FADE);
         playTrack(1, 0, 0);
     }
 
@@ -226,12 +309,12 @@ window.ChefJohnAudio = (() => {
 
     function stopMusic(seconds) {
         wanted = null;
-        if (race) fadeOut(race, seconds);
-        race = null;
+        for (const playing of [race, leaving]) if (playing) fadeOut(playing, seconds);
+        race = leaving = null;
     }
 
     function playJingle(name, delay = 0) {
-        const buffer = buffers[JINGLES[name]];
+        const buffer = buffers[kit.jingles[name]];
         if (!withMusic || !buffer || !ensureContext()) return false;
         cut(jingle);
         jingle = voice(buffer);
@@ -243,21 +326,24 @@ window.ChefJohnAudio = (() => {
     // Prepara (ou encerra) uma partida com música; qualquer som da partida anterior some aqui.
     // song é a trilha da primeira etapa.
     async function prepareMusic(active, song) {
-        for (const playing of [race, jingle]) {
+        for (const playing of [race, jingle, leaving]) {
             if (!playing) continue;
             // Em pausa o relógio está parado e o som já está mudo: abaixar só vazaria na próxima partida.
             if (held) cut(playing);
             else fadeOut(playing, 0.2);
         }
-        race = jingle = null;
+        race = jingle = leaving = null;
+        if (wheels) { wheels.gain.disconnect(); wheels.source.stop(); wheels = null; }
         wanted = null;
         withMusic = active;
         if (master) master.gain.value = active ? EFFECTS_OVER_MUSIC : EFFECTS_VOLUME;
         if (!active) return;
         // O que a primeira etapa precisa vem antes; o resto baixa aos poucos, para não atrasar o começo.
-        await Promise.all([song, ...Object.values(JINGLES)].map(load));
+        const mine = kit = Object.values(KITS).find(k => k.songs.includes(song));
+        await Promise.all([song, ...Object.values(mine.jingles)].map(load));
+        if (!mine.turbo) return;
         await load(`${song}-turbo`);
-        for (const other of Object.keys(SONGS)) if (other !== song) { await load(other); await load(`${other}-turbo`); }
+        for (const other of mine.songs) if (other !== song && kit === mine) { await load(other); await load(`${other}-turbo`); }
     }
 
     // Pausa pelo relógio do contexto: música, turbo e chegada voltam exatamente do mesmo ponto.
@@ -278,11 +364,14 @@ window.ChefJohnAudio = (() => {
     }
 
     return {
-        play, unlock, pause, setMuted, isMuted: () => muted,
-        prepareMusic, startMusic, stopMusic,
+        play, roll, unlock, pause, setMuted, isMuted: () => muted,
+        prepareMusic, startMusic, changeMusic, stopMusic, songs: SONGS,
         // Sem a vinheta, a música some ao longo de toda a freada.
-        arriveMusic: braking => stopMusic(playJingle('arrival', ARRIVAL_DELAY) ? ARRIVAL_FADE : braking),
-        crashMusic: () => { stopMusic(CRASH_FADE); playJingle('gameover', GAMEOVER_DELAY); },
+        arriveMusic: braking => {
+            const delay = kit.finale ? Math.max(ARRIVAL_DELAY, braking + kit.finale) : ARRIVAL_DELAY;
+            stopMusic(playJingle('arrival', delay) ? delay - ARRIVAL_DELAY + ARRIVAL_FADE : braking);
+        },
+        crashMusic: () => { const [fade, delay] = kit.crash; stopMusic(fade); playJingle('gameover', delay); },
         turboMusic: () => musicTempo(TURBO_TEMPO, WHOOSH_PEAK),
         endTurboMusic: delay => { whoosh(0.4); musicTempo(1, delay); },
         normalMusic: () => musicTempo(1, 0)

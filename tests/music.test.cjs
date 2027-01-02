@@ -5,8 +5,8 @@ const vm=require('node:vm');
 
 // AudioContext de mentira: registra o que foi ligado, agendado e parado.
 function audio({fail=false,muted=null,active=true}={}){
- let oscillators=0;const sources=[],gains=[],contexts=[],vibrations=[],store=new Map(muted===null?[]:[['sushinachosMuted',muted]]);
- const param=value=>({value,ramps:[],setValueAtTime(){},cancelScheduledValues(){},exponentialRampToValueAtTime(){},linearRampToValueAtTime(v,t){this.ramps.push([v,Math.round(t*100)/100]);this.value=v;}});
+ let oscillators=0;const files=[],sources=[],gains=[],contexts=[],vibrations=[],store=new Map(muted===null?[]:[['sushinachosMuted',muted]]);
+ const param=value=>({value,ramps:[],setValueAtTime(){},cancelScheduledValues(){},exponentialRampToValueAtTime(){},setTargetAtTime(v){this.value=v;},linearRampToValueAtTime(v,t){this.ramps.push([v,Math.round(t*100)/100]);this.value=v;}});
  const node=extra=>({to:null,connect(n){this.to=n;return n;},disconnect(){this.to=null;},...extra});
  class Context{
   constructor(){this.state='running';this.currentTime=10;this.sampleRate=100;this.destination={};contexts.push(this);}
@@ -21,11 +21,11 @@ function audio({fail=false,muted=null,active=true}={}){
  const window={AudioContext:Context,OfflineAudioContext:class{decodeAudioData(b){return Promise.resolve(b);}}};
  vm.runInNewContext(fs.readFileSync('js/audio.js','utf8'),{window,console:{warn(){}},Math,Set,
   navigator:{userActivation:{hasBeenActive:active},vibrate:p=>vibrations.push(p)},localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
-  fetch:async url=>({ok:!fail,status:fail?404:200,arrayBuffer:async()=>url})});
+  fetch:async url=>(files.push(url.split('/').pop()),{ok:!fail,status:fail?404:200,arrayBuffer:async()=>url})});
  const music=name=>sources.filter(s=>s.buffer===`assets/audio/${name}.m4a`);
- return {api:window.ChefJohnAudio,contexts,gains,store,music,vibrations,beeps:()=>oscillators,settle:()=>new Promise(r=>setImmediate(r))};
+ return {files,sources,api:window.ChefJohnAudio,contexts,gains,store,music,vibrations,beeps:()=>oscillators,settle:()=>new Promise(r=>setImmediate(r))};
 }
-async function running(options){const a=audio(options);a.api.unlock();a.api.prepareMusic(true,'corrida');await a.settle();await a.settle();await a.settle();a.api.startMusic('corrida');return a;}
+async function running(options,song='corrida'){const a=audio(options);a.api.unlock();a.api.prepareMusic(true,song);await a.settle();await a.settle();await a.settle();a.api.startMusic(song);return a;}
 
 test('race music plays the opening once, then loops through its own volume',async()=>{
  const a=await running(),[race]=a.music('corrida');
@@ -111,7 +111,7 @@ test('the run drives the music by its state',()=>{
  const source=fs.readFileSync('js/main.js','utf8').match(/function followMusic\(\) \{[\s\S]*?\r?\n    \}/)[0],calls=[];
  const log=name=>value=>calls.push(value===undefined?name:`${name} ${typeof value==='string'?value:Math.round(value*100)/100}`);
  const currentGame={state:'playing',stage:0,turboTime:0,pepperTime:0,distance:0,speed:20,stopAt:()=>30};
- const scope={currentGame,stage3d:{musicFor:stage=>stage},musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),arriveMusic:log('chega'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
+ const scope={currentGame,currentGameType:'runner',stage3d:{musicFor:stage=>stage},musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),arriveMusic:log('chega'),crashMusic:log('crash'),turboMusic:log('turbo'),normalMusic:log('normal'),endTurboMusic:log('volta')}}};
  vm.createContext(scope);vm.runInContext(source+';this.run=followMusic',scope);
  const step=change=>{Object.assign(currentGame,change);scope.run();scope.run();return calls.splice(0);};
  assert.deepEqual(step({}),['start 0']);
@@ -123,4 +123,61 @@ test('the run drives the music by its state',()=>{
  assert.deepEqual(step({state:'delivery'}),[]);
  assert.deepEqual(step({state:'playing',stage:1}),['start 1']);
  assert.deepEqual(step({state:'gameover'}),['crash']);
+});
+
+// ---- Skate ----
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-6,`${x} ${y}`);
+test('each skate song plays its opening once and repeats at its exact points, without a turbo take',async()=>{
+ for(const [song,from,to] of [['skate',40.386,91.586],['skate-noite',12.447854,94.733563]]){
+  const a=await running({},song),[s]=a.music(song);
+  assert.equal(s.loop,true);assert.equal(s.loopStart,from);assert.equal(s.loopEnd,to);assert.deepEqual(s.started,[0,0]);assert.deepEqual(s.to.to.gain.ramps,[]);
+  a.api.turboMusic();assert.equal(a.music(song).length,1);assert.equal(s.stopped,null);
+ }
+});
+test('each game downloads only its own sound, and the night song only when the weather asks',async()=>{
+ const a=await running({},'skate');assert.deepEqual(a.files.sort(),['skate-derrota.m4a','skate-vitoria.m4a','skate.m4a']);
+ a.api.changeMusic('skate-noite');assert.equal(a.music('skate')[0].stopped,null);await a.settle();assert.ok(a.files.includes('skate-noite.m4a'));assert.equal(a.music('skate-noite').length,1);
+ const b=await running();for(let i=0;i<9;i++)await b.settle();
+ assert.deepEqual(b.files.sort(),['chegada','corrida','corrida-turbo','fim-de-jogo','seaside','seaside-turbo'].map(f=>f+'.m4a').sort());
+});
+test('the weather swaps the skate songs smoothly and keeps the same song going',async()=>{
+ const a=await running({},'skate');a.api.changeMusic('skate');assert.equal(a.music('skate').length,1);
+ a.api.changeMusic('skate-noite');await a.settle();const [day]=a.music('skate'),[night]=a.music('skate-noite');
+ assert.deepEqual(day.to.to.gain.ramps,[[0,11.8]]);near(day.stopped,11.85);assert.deepEqual(night.to.to.gain.ramps,[[1,11.8]]);
+ a.api.crashMusic();near(day.stopped,10.3);near(night.stopped,10.3);
+});
+test('skate: pausing or standing the phone up holds the clock, and the song goes on from the same point',async()=>{
+ const a=await running({},'skate'),[s]=a.music('skate');a.contexts[0].currentTime=30;a.api.pause();assert.equal(a.contexts[0].state,'suspended');
+ a.api.play('pop');a.api.roll(250);assert.equal(a.contexts[0].state,'suspended');a.api.unlock();
+ assert.equal(a.contexts[0].state,'running');assert.equal(a.music('skate').length,1);assert.equal(s.stopped,null);
+});
+test('the defeat jingle comes after the fall, with the music already stopped, and gives way to the next play',async()=>{
+ for(const next of [true,false]){
+  const a=await running({},'skate');a.api.play('bail');a.api.crashMusic();const [jingle]=a.music('skate-derrota');
+  near(jingle.started[0],10.35);assert.ok(a.music('skate')[0].stopped<jingle.started[0]);assert.equal(jingle.loop,false);
+  a.api.play('gameover');assert.equal(a.music('skate-derrota').length,1);assert.equal(a.music('fim-de-jogo').length,0);
+  a.api.prepareMusic(next,'skate');near(jingle.stopped,10.25);
+ }
+});
+test('the last chord of the victory falls when the mascot raises the arms, whatever the braking',async()=>{
+ for(const braking of [3.3,4.5]){
+  const a=await running({},'skate');a.api.arriveMusic(braking);const [jingle]=a.music('skate-vitoria'),[song]=a.music('skate');
+  near(jingle.started[0]+2.6,10+braking+.4);assert.ok(song.stopped>jingle.started[0]&&song.stopped<jingle.started[0]+.5);
+  a.api.play('arrival');assert.equal(a.music('skate-vitoria').length,1);assert.equal(a.music('chegada').length,0);
+ }
+});
+test('the wheels sound with the speed, go quiet in the air and stop with the play',async()=>{
+ const a=await running({},'skate'),before=a.sources.length;a.api.roll(0);assert.equal(a.sources.length,before);
+ a.api.roll(220);const wheels=a.sources.at(-1),gain=wheels.to.to.gain,slow=[gain.value,wheels.playbackRate.value];assert.equal(wheels.loop,true);assert.ok(slow[0]>0);
+ a.api.roll(300);assert.ok(gain.value>slow[0]&&wheels.playbackRate.value>slow[1]);assert.equal(a.sources.length,before+1);
+ a.api.roll(0);assert.equal(gain.value,0);a.api.prepareMusic(false);assert.equal(wheels.stopped,'já');a.api.roll(300);assert.equal(a.sources.length,before+1);
+});
+test('the skate changes song without stopping, and a won play keeps its jingle',()=>{
+ const main=fs.readFileSync('js/main.js','utf8'),calls=[],log=name=>v=>calls.push(`${name} ${v??''}`.trim());
+ const currentGame={state:'playing',stage:1,brakeTime:()=>4};
+ const scope=vm.createContext({currentGame,stage3d:{musicFor:stage=>stage<2?'dia':'noite'},musicMoment:'',musicPace:'normal',window:{ChefJohnAudio:{startMusic:log('start'),changeMusic:log('change'),normalMusic(){},arriveMusic:log('chega'),crashMusic:log('crash')}}});
+ vm.runInContext(main.match(/function followMusic\(\) \{[\s\S]*?\r?\n    \}/)[0]+';this.run=followMusic',scope);
+ const step=change=>{Object.assign(currentGame,change);scope.run();scope.run();return calls.splice(0);};
+ assert.deepEqual(step({}),['start dia']);assert.deepEqual(step({stage:2}),['change noite']);assert.deepEqual(step({state:'arriving'}),['chega 4']);
+ assert.match(main,/won = currentGameType === 'skate' && !currentGame\?\.hitObject;\s+if \(window\.ChefJohnAudio && !won\)/);
 });
