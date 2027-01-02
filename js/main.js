@@ -107,7 +107,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Deslize o dedo para fatiar as comidas e a SN Coin no ar.\nVárias no mesmo golpe: combo até 4×!\n\nVocê tem 3 vidas: comida ou moeda que cair tira uma.\n⚠️ Prato ou copo cortado encerra a partida na hora.'
+                text: 'Deslize o dedo para cortar. Vários de uma vez: até 4×!\nDeixou cair, perde vida. Cortou prato ou copo, acabou!'
             }
         },
         desktop: {
@@ -124,7 +124,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Clique e arraste o mouse para fatiar as comidas e a SN Coin no ar.\nVárias no mesmo golpe: combo até 4×!\n\nVocê tem 3 vidas: comida ou moeda que cair tira uma.\n⚠️ Prato ou copo cortado encerra a partida na hora.'
+                text: 'Clique e arraste para cortar. Vários de uma vez: até 4×!\nDeixou cair, perde vida. Cortou prato ou copo, acabou!'
             }
         }
     };

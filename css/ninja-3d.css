@@ -6,7 +6,7 @@
 #game-screen.is-3d[data-game="ninja"] .game-hud { padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 #game-screen.is-3d[data-game="ninja"] .tutorial-overlay { padding-left: max(12px, env(safe-area-inset-left)); }
 /* Peças do próprio jogo no tutorial: o que cortar e, no anel vermelho, o que evitar. */
-#game-screen.is-3d[data-game="ninja"] #tutorial-text::before { content: ""; display: block; height: 56px; margin: 4px 0 10px; background: url(../assets/ninja-3d-guide.webp) 50% / contain no-repeat; }
+#game-screen.is-3d[data-game="ninja"] #tutorial-text::before { content: ""; display: block; height: 48px; margin: 2px 0 8px; background: url(../assets/ninja-3d-guide.webp) 50% / contain no-repeat; }
 .n3-hud .n3-status { top: calc(85px + env(safe-area-inset-top)); display: flex; align-items: center; justify-content: center; gap: 12px; font: 900 14px Nunito, sans-serif; text-shadow: 0 1px 3px #140c1c, 0 0 8px #140c1c; }
 .n3-lives { display: flex; gap: 5px; }
 .n3-lives svg { width: 24px; height: 22px; fill: #ff4b38; stroke: #fff6e0; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 2px 2px #0008); transition: transform .3s; }
