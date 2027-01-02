@@ -1,5 +1,5 @@
 // Tiny generated sound effects, keeping the games self-contained and fast to load,
-// plus the recorded music of the 3D run (assets/audio).
+// plus the recorded music of the 3D games (assets/audio).
 window.ChefJohnAudio = (() => {
     const MUSIC_VOLUME = 0.35;
     // No turbo a música acelera sem mudar o tom (playbackRate subiria o tom e soaria desafinado).
@@ -15,9 +15,14 @@ window.ChefJohnAudio = (() => {
     // Trilhas: antes do início do loop vem a abertura, tocada uma vez; depois do fim, só folga. Qual toca em cada etapa: MOODS, em js/3d/atmosphere.js.
     const SONGS = {
         corrida: { loopStart: 2.887833, loopEnd: 92.887833 },
-        seaside: { loopStart: 10.6, loopEnd: 78.1 }
+        seaside: { loopStart: 10.6, loopEnd: 78.1 },
+        ninja: { loopStart: 22.141854, loopEnd: 118.141854 }
     };
-    const JINGLES = { arrival: 'chegada', gameover: 'fim-de-jogo' };
+    // O som de cada jogo com música. turbo: existem versões aceleradas; crash: saída da música e espera até a vinheta de derrota.
+    const KITS = {
+        runner: { songs: ['corrida', 'seaside'], turbo: true, jingles: { arrival: 'chegada', gameover: 'fim-de-jogo' }, crash: [CRASH_FADE, GAMEOVER_DELAY] },
+        ninja: { songs: ['ninja'], turbo: false, jingles: { gameover: 'ninja-derrota' }, crash: [CRASH_FADE, GAMEOVER_DELAY] }
+    };
     const MUTE_KEY = 'sushinachosMuted';
 
     let audioContext = null;
@@ -94,9 +99,15 @@ window.ChefJohnAudio = (() => {
         } catch (_) { /* vibration is optional */ }
     }
 
-    function play(name) {
+    // Efeitos que um jogo traz no próprio código (js/3d/ninja-sounds.js).
+    const extras = {};
+
+    function play(name, value) {
         try {
-            if (name === 'coin') {
+            if (extras[name]) {
+                const ctx = ensureContext();
+                if (ctx) extras[name]({ ctx, out: master, tone, vibrate }, value);
+            } else if (name === 'coin') {
                 tone(660, .09, 'sine', .28);
                 tone(990, .13, 'sine', .22, .07);
             } else if (name === 'slice') {
@@ -132,6 +143,7 @@ window.ChefJohnAudio = (() => {
     // ---- Música da corrida ----
     const buffers = {}, loading = new Set();
     let withMusic = false;  // a partida atual tem música
+    let kit = KITS.runner;  // o som do jogo aberto
     let wanted = null;      // nome da trilha que deveria estar tocando agora
     let race = null, jingle = null; // jingle: vinheta de chegada ou de fim de jogo
 
@@ -231,7 +243,7 @@ window.ChefJohnAudio = (() => {
     }
 
     function playJingle(name, delay = 0) {
-        const buffer = buffers[JINGLES[name]];
+        const buffer = buffers[kit.jingles[name]];
         if (!withMusic || !buffer || !ensureContext()) return false;
         cut(jingle);
         jingle = voice(buffer);
@@ -255,9 +267,11 @@ window.ChefJohnAudio = (() => {
         if (master) master.gain.value = active ? EFFECTS_OVER_MUSIC : EFFECTS_VOLUME;
         if (!active) return;
         // O que a primeira etapa precisa vem antes; o resto baixa aos poucos, para não atrasar o começo.
-        await Promise.all([song, ...Object.values(JINGLES)].map(load));
+        const mine = kit = Object.values(KITS).find(k => k.songs.includes(song));
+        await Promise.all([song, ...Object.values(mine.jingles)].map(load));
+        if (!mine.turbo) return;
         await load(`${song}-turbo`);
-        for (const other of Object.keys(SONGS)) if (other !== song) { await load(other); await load(`${other}-turbo`); }
+        for (const other of mine.songs) if (other !== song && kit === mine) { await load(other); await load(`${other}-turbo`); }
     }
 
     // Pausa pelo relógio do contexto: música, turbo e chegada voltam exatamente do mesmo ponto.
@@ -278,11 +292,11 @@ window.ChefJohnAudio = (() => {
     }
 
     return {
-        play, unlock, pause, setMuted, isMuted: () => muted,
+        play, addEffects: more => { Object.assign(extras, more); }, unlock, pause, setMuted, isMuted: () => muted,
         prepareMusic, startMusic, stopMusic,
         // Sem a vinheta, a música some ao longo de toda a freada.
         arriveMusic: braking => stopMusic(playJingle('arrival', ARRIVAL_DELAY) ? ARRIVAL_FADE : braking),
-        crashMusic: () => { stopMusic(CRASH_FADE); playJingle('gameover', GAMEOVER_DELAY); },
+        crashMusic: () => { const [fade, delay] = kit.crash; stopMusic(fade); playJingle('gameover', delay); },
         turboMusic: () => musicTempo(TURBO_TEMPO, WHOOSH_PEAK),
         endTurboMusic: delay => { whoosh(0.4); musicTempo(1, delay); },
         normalMusic: () => musicTempo(1, 0)
