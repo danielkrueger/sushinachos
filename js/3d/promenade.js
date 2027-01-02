@@ -141,11 +141,11 @@ function kiosk(b, rand, x, z) { // quiosque de sapé, de frente para o calçadã
     b.round('matte', '#3a221d', 0.1, 0.56, 2.7, 0.04, x + 1.34, y + 0.72, z); b.add('sign', signPlane(0, 2.5, 0.46), '#ffffff', x + 1.41, y + 0.72, z, 0, Math.PI / 2, 0);
     for (const t of [-1.3, 0, 1.3]) { lantern(b, x + 1.1, y + 1.95, z + t, '#ffb45c', 0.8); b.add('matte', new THREE.SphereGeometry(0.15, 10, 8), rand() < 0.5 ? '#58a83e' : '#e2412c', x + 0.9, y + 1.38, z + t * 0.8); }
 }
-function net(b, x, z) { // rede de vôlei
+function net(b, x, z) { // rede de vôlei, da calçada para o mar: a quadra acompanha a praia
     const y = sandAt(x);
-    for (const t of [-2.6, 2.6]) b.add('matte', new THREE.CylinderGeometry(0.05, 0.06, 2.6, 8), '#f4efe4', x, y + 1.3, z + t);
-    for (const h of [1.5, 2.4]) b.box('matte', h > 2 ? '#e2412c' : '#fff6e4', 0.03, 0.09, 5.2, x, y + h, z);
-    for (let k = 0; k <= 26; k++) b.box('matte', '#fff6e4', 0.014, 0.85, 0.014, x, y + 1.95, z - 2.6 + k * 0.2); for (let k = 1; k < 5; k++) b.box('matte', '#fff6e4', 0.014, 0.014, 5.2, x, y + 1.5 + k * 0.18, z);
+    for (const t of [-2.6, 2.6]) { const foot = sandAt(x + t) - 0.1, top = y + 2.6; b.add('matte', new THREE.CylinderGeometry(0.05, 0.06, top - foot, 8), '#f4efe4', x + t, (top + foot) / 2, z); }
+    for (const h of [1.5, 2.4]) b.box('matte', h > 2 ? '#e2412c' : '#fff6e4', 5.2, 0.09, 0.03, x, y + h, z);
+    for (let k = 0; k <= 26; k++) b.box('matte', '#fff6e4', 0.014, 0.85, 0.014, x - 2.6 + k * 0.2, y + 1.95, z); for (let k = 1; k < 5; k++) b.box('matte', '#fff6e4', 5.2, 0.014, 0.014, x, y + 1.5 + k * 0.18, z);
 }
 function boat(b, x, z) { // barco de pesca puxado para a areia
     const y = sandAt(x), hull = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
