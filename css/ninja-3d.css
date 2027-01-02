@@ -1,0 +1,36 @@
+/* Sushi Ninja em 3D. Parte do que é comum à Entrega (css/3d.css, classes r3-*) e só ajusta fundo, vidas e bordas do aparelho. */
+#game-screen.is-3d[data-game="ninja"] { background: linear-gradient(#060a22, #1b1c4a 45%, #43254f 66%, #241a2c 67%, #170f1a); }
+#game-screen.is-3d[data-game="ninja"] .game-hud { padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+#game-screen.is-3d[data-game="ninja"] .tutorial-overlay { padding-left: max(12px, env(safe-area-inset-left)); }
+.n3-hud .n3-status { top: calc(85px + env(safe-area-inset-top)); display: flex; align-items: center; justify-content: center; gap: 12px; font: 900 14px Nunito, sans-serif; text-shadow: 0 1px 3px #140c1c, 0 0 8px #140c1c; }
+.n3-lives { display: flex; gap: 5px; }
+.n3-lives svg { width: 24px; height: 22px; fill: #ff4b38; stroke: #fff6e0; stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 2px 2px #0008); transition: transform .3s; }
+.n3-lives .lost { fill: #2b1a22aa; stroke: #fff6e066; animation: n3-lost .5s ease-out; }
+@keyframes n3-lost { 30% { transform: scale(1.7); fill: #fff6e0; } }
+.n3-hud .r3-toast { top: calc(114px + env(safe-area-inset-top)); color: #ffdf8a; }
+.r3-toast.n3-pop { animation: n3-pop .3s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes n3-pop { from { transform: scale(.5); opacity: 0; } }
+/* Vida perdida: um aviso vermelho só nas bordas, sem cobrir as comidas. */
+.n3-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 70px 12px #ff2a1a; }
+.n3-hurt.go { animation: n3-hurt .55s ease-out; }
+@keyframes n3-hurt { from { opacity: .75; } to { opacity: 0; } }
+@media (max-height: 500px) and (orientation: landscape) {
+    #game-screen.is-3d[data-game="ninja"] .game-hud { padding-top: max(10px, env(safe-area-inset-top)); }
+    .n3-hud .r3-progress { top: calc(58px + env(safe-area-inset-top)); left: calc(50% - 110px); right: calc(50% - 110px); height: 6px; }
+    .n3-hud .n3-status { top: calc(68px + env(safe-area-inset-top)); font-size: 12px; }
+    .n3-lives svg { width: 19px; height: 17px; }
+    .n3-hud .r3-toast { top: calc(90px + env(safe-area-inset-top)); font-size: 20px; }
+}
+/* Fim de jogo com o celular deitado: cartão largo e baixo, com título, pontos e botões à vista. */
+@media (max-height: 500px) and (orientation: landscape) {
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay { padding: 8px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left)); box-sizing: border-box; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay .overlay-content { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 18px; box-sizing: border-box; width: 100%; max-width: 640px; max-height: 100%; overflow-y: auto; margin: 0; padding: 12px 18px; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay h2 { flex: 0 0 100%; margin: 0; font-size: 22px; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay :is(.final-score, .best-score, .register-invite, .campaign-progress, .gameover-status) { margin: 0; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay #final-score-value { font-size: 38px; line-height: 1.1; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay .register-invite { flex: 1 1 260px; padding: 8px 14px; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay .register-invite p { margin: 0 0 6px; font-size: 13px; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay .gameover-buttons { flex: 0 0 100%; display: flex; flex-direction: row; gap: 12px; margin: 4px 0 0; }
+    #game-screen.is-3d[data-game="ninja"] ~ #gameover-overlay .overlay-btn { margin: 0; padding: 11px 14px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .n3-lives .lost, .r3-toast.n3-pop, .n3-hurt.go { animation-duration: .01s; } }

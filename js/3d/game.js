@@ -272,7 +272,7 @@ export async function createStage({ host, quality, onLost }) {
     effects.update(3, 0, 0, 0, false); rain.mesh.visible = false; rules = null;
 
     const self = {
-        draw, resize, lost,
+        game: 'runner', draw, resize, lost, dispose,
         coin(x, y) { effects.coin(x * side, y); },
         musicFor: stage => MOODS[stage % MOODS.length].music,
         createGame: (w, h, done) => new Runner3D(self, w, h, done),
