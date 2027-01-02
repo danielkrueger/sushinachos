@@ -5,19 +5,18 @@ const A = require('../js/admin.js');
 test('formatCouponCode masks partial and full input, accepting lowercase/no-hyphen', () => {
   assert.equal(A.formatCouponCode(''), 'SN-');
   assert.equal(A.formatCouponCode('7'), 'SN-7');
-  assert.equal(A.formatCouponCode('7kq2'), 'SN-7KQ2');
-  assert.equal(A.formatCouponCode('7kq2m9tx'), 'SN-7KQ2-M9TX');
-  assert.equal(A.formatCouponCode('sn7kq2m9tx'), 'SN-7KQ2-M9TX');
-  assert.equal(A.formatCouponCode('SN-7KQ2-M9TX'), 'SN-7KQ2-M9TX');
-  assert.equal(A.formatCouponCode('  sn 7kq2 m9tx  '), 'SN-7KQ2-M9TX');
-  assert.equal(A.formatCouponCode('cj7kq2m9tx'), 'CJ-7KQ2-M9TX');
-  assert.equal(A.formatCouponCode('CJ-7KQ2-M9TX'), 'CJ-7KQ2-M9TX');
+  assert.equal(A.formatCouponCode('7kq'), 'SN-7KQ');
+  assert.equal(A.formatCouponCode('7kq2'), 'SN-7KQ-2');
+  assert.equal(A.formatCouponCode('7kq2m9'), 'SN-7KQ-2M9');
+  assert.equal(A.formatCouponCode('sn7kq2m9'), 'SN-7KQ-2M9');
+  assert.equal(A.formatCouponCode('SN-7KQ-2M9'), 'SN-7KQ-2M9');
+  assert.equal(A.formatCouponCode('  sn 7kq 2m9  '), 'SN-7KQ-2M9');
+  assert.equal(A.formatCouponCode('SN-7KQ-2M9TX'), 'SN-7KQ-2M9');
 });
 
-test('isCompleteCouponCode validates the full SN-XXXX-XXXX shape', () => {
-  assert.equal(A.isCompleteCouponCode('SN-7KQ2-M9TX'), true);
-  assert.equal(A.isCompleteCouponCode('CJ-7KQ2-M9TX'), true);
-  assert.equal(A.isCompleteCouponCode('SN-7KQ2'), false);
+test('isCompleteCouponCode validates the full SN-XXX-XXX shape', () => {
+  assert.equal(A.isCompleteCouponCode('SN-7KQ-2M9'), true);
+  assert.equal(A.isCompleteCouponCode('SN-7KQ-2'), false);
   assert.equal(A.isCompleteCouponCode('SN-'), false);
   assert.equal(A.isCompleteCouponCode(''), false);
 });
