@@ -41,7 +41,8 @@ baixa do cupom, o caixa continua vendo nome e telefone mascarado do dono.
 
 ## Pontuação das partidas
 
-**Corrida: o servidor refaz a partida.** `POST /api/session` sorteia a semente da pista, e o navegador
+**Entrega e Nacho no Skate: o servidor refaz a partida.** O texto fala da corrida; o skate segue as mesmas
+regras, com `js/skate-rules.js`, `SkateRules.VERSION` e as ações saltar, abaixar e turbo. `POST /api/session` sorteia a semente da pista, e o navegador
 envia só a versão das regras, a quantidade de passos e as ações (faixa, pulo, abaixar, turbo, próxima
 etapa) com o passo de cada uma. `lib/runner-replay.js` repete a corrida com o mesmo
 `js/pizza-runner.js` e calcula pontos, entregas e duração; valores enviados pelo navegador são
@@ -53,13 +54,13 @@ ignorados.
   abertura da sessão (antes de jogar) ou, em abas antigas, no envio.
 - **Limites:** envio de até 256 KB, 3 h de corrida, 30 ações por segundo mais 60, e 10 s de
   processamento, em fatias de 8 ms para não parar o servidor. Uma corrida de 3 h leva cerca de 0,4 s.
-- **`POST /api/ranking`** não aceita mais a corrida, porque só recebe a palavra do navegador.
+- **`POST /api/ranking`** não aceita a corrida nem o skate, porque só recebe a palavra do navegador.
 
 **Pega e Ninja:** o navegador ainda calcula os pontos. O servidor recusa o que passa do teto por segundo
 (`SCORE_LIMITS`), pelo menor entre a duração informada e o tempo da sessão. O navegador espera o que
 faltar antes de enviar, então rede lenta não causa recusa.
 
-**Nos três jogos:**
+**Em todos os jogos:**
 
 - **Partidas sobrepostas:** cada partida ocupa `duration` segundos do cadastro
   (`players.played_until`), com 5 s de folga que não se acumulam. Partidas que não cabem no tempo
@@ -67,7 +68,7 @@ faltar antes de enviar, então rede lenta não causa recusa.
   geram impasse no PostgreSQL (o PGlite dos testes não mostra isso).
 - **Campanhas por número de partidas:** só contam partidas com 15 s ou mais e algum ponto.
 
-O que continua possível: inventar pontos abaixo do teto no Pega e no Ninja; e, na corrida, um programa
+O que continua possível: inventar pontos abaixo do teto no Pega e no Ninja; e, na corrida e no skate, um programa
 que jogue de verdade (calcule boas ações para a semente e espere o tempo real passar).
 
 ## Senhas

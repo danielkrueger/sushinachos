@@ -53,7 +53,7 @@ campaigns (
   banner_text VARCHAR(90) NOT NULL,       -- chamada curta do card no menu
   description TEXT NOT NULL,              -- regras em linguagem de cliente
   kind VARCHAR(12) NOT NULL CHECK (kind IN ('challenge','collective')),
-  game VARCHAR(10) CHECK (game IN ('catcher','runner','ninja')),   -- NULL = qualquer jogo
+  game VARCHAR(10) CHECK (game IN ('catcher','runner','ninja')),   -- NULL = qualquer jogo ('skate' entra na migração 005)
   metric VARCHAR(12) NOT NULL CHECK (metric IN ('score','deliveries','plays')),
   aggregation VARCHAR(4) NOT NULL CHECK (aggregation IN ('best','sum')),
   target INTEGER NOT NULL CHECK (target > 0),

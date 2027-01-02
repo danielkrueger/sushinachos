@@ -1,7 +1,9 @@
 // Cover art is rendered using the same artwork as the playable games.
 document.querySelectorAll('[data-cover]').forEach(canvas => {
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
-    if(canvas.dataset.cover==='runner') {
+    if(canvas.dataset.cover==='skate') {
+        const shot=new Image();shot.onload=()=>ctx.drawImage(shot,0,0,w,h);shot.src='assets/skate-3d-cover.jpg';
+    } else if(canvas.dataset.cover==='runner') {
         // A capa é uma captura da própria corrida 3D.
         const shot=new Image();shot.onload=()=>ctx.drawImage(shot,0,0,w,h);shot.src='assets/runner-3d-cover.jpg';
         // Já deixa guardada a imagem que abre a corrida enquanto o cenário é montado (css/3d.css).

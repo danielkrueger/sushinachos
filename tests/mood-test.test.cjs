@@ -19,15 +19,17 @@ test('the mood test is off on the published site, without the parameter or with 
 });
 test('a mood test run never becomes points, a record or a submitted play',()=>{
  const body=main.match(/function handleGameOver\(score\) \{[\s\S]*?\r?\n    \}/)[0];
- const run=testStage=>{
+ const run=(testStage,game='runner',testSkate=null)=>{
   const sent=[],el=()=>({style:{},classList:{remove(){}},focus(){}});
-  const s={testStage,finished:false,isPaused:false,window:{},currentGameType:'runner',currentGame:{report:()=>({rules:1,steps:360,actions:''})},bestScores:{runner:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
+  const s={testStage,testSkate,is3D:g=>g==='runner'||g==='skate',finished:false,isPaused:false,window:{},currentGameType:game,currentGame:{report:()=>({rules:1,steps:360,actions:''})},bestScores:{[game]:5},totalPoints:10,pendingRanking:null,playElapsed:3,animationFrameId:0,gameOverAt:0,
    cancelAnimationFrame(){},track(){},endStats(){},saveData(){},updatePointsDisplay(){},performance:{now:()=>0},document:{getElementById:el},handlePostGamePlayerFlow:n=>sent.push(n)};
   vm.createContext(s);vm.runInContext(body+';handleGameOver(300)',s);
-  return [s.totalPoints,s.bestScores.runner,s.pendingRanking&&JSON.parse(JSON.stringify(s.pendingRanking)),sent[0]];
+  return [s.totalPoints,s.bestScores[game],s.pendingRanking&&JSON.parse(JSON.stringify(s.pendingRanking)),sent[0]];
  };
  assert.deepEqual(run(2),[10,5,null,0]);
  assert.deepEqual(run(null),[310,300,{duration:3,play:{game:'runner',rules:1,steps:360,actions:''}},300]);
+ assert.deepEqual(run(null,'skate','normal'),[10,5,null,0]);assert.deepEqual(run(2,'skate','normal'),[10,5,null,0]);
+ assert.deepEqual(run(null,'skate'),[310,300,{duration:3,play:{game:'skate',rules:1,steps:360,actions:''}},300]);
 });
 
 test('the skate stretch opens only on local addresses',()=>{

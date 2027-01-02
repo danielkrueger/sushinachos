@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Três jogos arcade inspirados no restaurante de comida mexicana e japonesa **Sushinachos** (Pega Sushinachos, Corrida Sushinachos, Ninja Sushinachos) em JavaScript puro (Canvas 2D e, na corrida, Three.js), mais campanhas com brindes reais (cupons validados no caixa) e um backoffice em `/admin`. Sem build, sem módulos: os scripts do jogo são globais carregados por `index.html`. A única dependência de produção é `pg`, usada só pelo `server.js` (ranking, campanhas e cupons em PostgreSQL); `@electric-sql/pglite` é devDependency para testes e servidor de desenvolvimento sem Postgres local. Textos da interface em pt-BR.
+Quatro jogos arcade inspirados no restaurante de comida mexicana e japonesa **Sushinachos** (Festa Mexicana `catcher`, Entrega Sushinachos `runner`, Sushi Ninja `ninja` e Nacho no Skate `skate`) em JavaScript puro (Canvas 2D e, na Entrega e no skate, Three.js), mais campanhas com brindes reais (cupons validados no caixa) e um backoffice em `/admin`. Sem build, sem módulos: os scripts do jogo são globais carregados por `index.html`. A única dependência de produção é `pg`, usada só pelo `server.js` (ranking, campanhas e cupons em PostgreSQL); `@electric-sql/pglite` é devDependency para testes e servidor de desenvolvimento sem Postgres local. Textos da interface em pt-BR.
 
 ## Comandos
 
@@ -26,18 +26,18 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 - `js/home.js` e `css/home.css` — página inicial: a rolagem move as camadas e faz o mascote correr até o restaurante (só enfeite, não mexe no saldo). As imagens de `assets/home/` são capturas do cenário de `js/3d`: se o mascote ou a orla mudarem lá, precisam ser refeitas.
 - `js/campaigns.js` — cliente de `/api/campaigns`, `/api/players`, `/api/players/me` e `/api/plays`.
 - `js/ranking.js` — cliente HTTP fino para `/api/session` e `/api/ranking`.
-- `js/pizza-{catcher,ninja}.js` — classes globais dos jogos em Canvas; `js/pizza-runner.js` tem só as regras da corrida (`RunnerRules`).
-- `js/3d/` — a corrida em 3D (módulos ES, Three.js em `vendor/`); `boot.js` só carrega o resto quando a corrida é aberta. Sem WebGL2 a corrida não abre.
+- `js/pizza-{catcher,ninja}.js` — classes globais dos jogos em Canvas. `js/pizza-runner.js` (`RunnerRules`) e `js/skate-rules.js` (`SkateRules`) têm só as regras da Entrega e do skate, sem desenho.
+- `js/3d/` — o desenho 3D da Entrega (`game.js`) e do skate (`skate.js`), em módulos ES com Three.js de versão fixa em `vendor/`. `boot.js` só carrega o resto quando um dos dois é aberto; sem WebGL2 eles não abrem. Não chama a API: pontuação, ranking e campanhas ficam em `main.js`. A orla, o mascote e os efeitos são compartilhados, então mudança para um jogo não pode alterar o outro. Mude regra no arquivo de regras, nunca no desenho: a curvatura da pista, o vento e a aproximação da gaivota são só visuais.
 - `js/art.js` — desenhos Canvas compartilhados (chef, comidas, moedas SN, cozinha/balcão).
-- `js/audio.js` — efeitos sintetizados e música da corrida 3D (`assets/audio/`) via Web Audio API; `js/main.js` conduz a música observando o estado da corrida.
-- `js/covers.js` — capas dinâmicas do menu renderizadas no próprio Canvas.
-- `js/3d/` — desenho 3D da Corrida, aberto pelo menu quando há WebGL2/importmap; sem isso, ou se o WebGL cair no meio, `main.js` segue com `PizzaRunnerGame` (2D). `/?3d=1` abre direto na corrida e `/?3d=0` força o 2D. Módulos ES nativos, com Three.js de versão fixa em `js/3d/vendor/`; não chama a API (pontuação, ranking e campanhas ficam em `main.js`, iguais nas duas versões). As regras (classe `RunnerRules` em `js/pizza-runner.js`) são as mesmas do jogo 2D: mude lá, nunca no desenho. A curvatura da pista é só visual (shader em `atmosphere.js`): regra e colisão ficam no mundo plano.
+- `js/audio.js` — efeitos sintetizados e música da Entrega e do skate (`assets/audio/`) via Web Audio API; `js/main.js` conduz a música observando o estado da partida.
+- `js/covers.js` — capas do menu: capturas dos jogos 3D e, nos outros, desenho no próprio Canvas.
+- **Skate:** só em tela deitada; com o celular em pé, `main.js` segura tudo (`held`) até deitar. O percurso tem 3.000 m em quatro fases de 750 m (`STAGES`), e cada uma traz o seu clima (`climate.js`) e perigos novos. Mudou medida, velocidade ou perigo? `tests/skate-course.test.cjs` procura um caminho possível em cada fase, com e sem turbo.
 - `server.js` — servidor Node único (só `pg` como dependência): serve estáticos (`index.html`, `css/`, `js/`, `assets/`) e expõe as APIs de ranking, campanhas e admin (`/admin` serve `admin.html`).
-- `lib/runner-replay.js` — o servidor refaz cada corrida com o próprio `js/pizza-runner.js`, a partir da semente da sessão e das ações do jogador. Por isso as regras não podem usar `Math.random`, relógio nem funções como `Math.sin` (use `this.random()`), toda ação do jogador passa por `act()`, e mudança que altere o resultado de uma corrida exige subir `RunnerRules.VERSION` (um teste cobra). As regras andam em passos fixos (`advance`); o 3D desenha entre dois passos (`drawn`).
+- `lib/runner-replay.js` — o servidor refaz cada partida da Entrega e do skate com o próprio arquivo de regras do jogo, a partir da semente da sessão e das ações do jogador. Por isso as regras não podem usar `Math.random`, relógio, tamanho da tela nem funções como `Math.sin` (use `this.random()`), toda ação do jogador passa por `act()`, e mudança que altere o resultado de uma partida exige subir `RunnerRules.VERSION` ou `SkateRules.VERSION` (um teste cobra). As regras andam em passos fixos (`advance`); o 3D desenha entre dois passos (`drawn`).
 
 ## Umami
 
-Site "Sushinachos" em `https://apps-umami.jj82ur.easypanel.host`. O `data-domains` do script em `index.html` limita o envio aos endereços publicados: domínio novo precisa entrar lá, senão nada é registrado. `track()` em `js/main.js` é a única porta de entrada e nunca trava o jogo. Não envie nome, telefone nem cupom do jogador. `game_over` e `game_quit` da corrida levam também `detail_start`, `detail_end`, `detail_changes` e `fps` (nível gráfico e quadros por segundo, de `js/3d/pace.js`).
+Site "Sushinachos" em `https://apps-umami.jj82ur.easypanel.host`. O `data-domains` do script em `index.html` limita o envio aos endereços publicados: domínio novo precisa entrar lá, senão nada é registrado. `track()` em `js/main.js` é a única porta de entrada e nunca trava o jogo. Não envie nome, telefone nem cupom do jogador. `game_over` e `game_quit` da Entrega e do skate levam também `stage`, `detail_start`, `detail_end`, `detail_changes` e `fps` (nível gráfico e quadros por segundo, de `js/3d/pace.js`).
 
 ## Arte e Identidade
 

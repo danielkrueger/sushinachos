@@ -109,10 +109,12 @@ test('the end of a run reports the graphics level, its changes and the average f
 });
 test('game over and quit events carry the run report, and games without one still report',()=>{
  const main=fs.readFileSync('js/main.js','utf8'),body=['playStats','endStats','trackQuit'].map(n=>main.match(new RegExp(`function ${n}\\([\\s\\S]*?\\r?\\n    \\}`))[0]).join(';');
- const run=(type,game)=>{const sent=[],s={currentGameType:type,currentGame:game,playElapsed:12.34,finished:false,tutorial:false,quitTracked:false,track:(n,d)=>sent.push([n,JSON.parse(JSON.stringify(d))])};
+ const run=(type,game)=>{const sent=[],s={is3D:g=>g==='runner'||g==='skate',currentGameType:type,currentGame:game,playElapsed:12.34,finished:false,tutorial:false,quitTracked:false,track:(n,d)=>sent.push([n,JSON.parse(JSON.stringify(d))])};
   vm.createContext(s);vm.runInContext(body+";trackQuit('menu')",s);return sent[0];};
  assert.deepEqual(run('runner',{score:80,stage:1,detail:()=>({detail_start:'media',detail_end:'baixa',detail_changes:1,fps:31})}),
   ['game_quit',{game:'runner',score:80,duration:12.3,stage:2,detail_start:'media',detail_end:'baixa',detail_changes:1,fps:31,reason:'menu'}]);
+ assert.deepEqual(run('skate',{score:60,stage:2,detail:()=>({detail_start:'alta',detail_end:'alta',detail_changes:0,fps:60})}),
+  ['game_quit',{game:'skate',score:60,duration:12.3,stage:3,detail_start:'alta',detail_end:'alta',detail_changes:0,fps:60,reason:'menu'}]);
  assert.deepEqual(run('ninja',{score:7}),['game_quit',{game:'ninja',score:7,duration:12.3,reason:'menu'}]);
  assert.match(main,/track\('game_over', endStats\(score\)\)/);
 });

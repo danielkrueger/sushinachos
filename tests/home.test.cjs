@@ -26,7 +26,7 @@ test('every picture of the home page exists, and the scroll run never touches th
 });
 test('games come before the promotions, and every clickable card shows a button with words',()=>{
  assert.ok(html.indexOf('id="games-title"')<html.indexOf('id="campaigns-strip"'));
- assert.equal(html.match(/<span class="game-play">Jogar<\/span>/g).length,3);
+ assert.equal(html.match(/<span class="game-play">Jogar<\/span>/g).length,4);
  assert.match(fs.readFileSync('js/main.js','utf8'),/'Ver regras'/);
 });
 test('the statistics script is on the page and only sends from the published addresses',()=>{
@@ -44,7 +44,7 @@ test('the restaurant gets an empty lot instead of covering the houses behind it'
     assert.match(js, /classList\.toggle\('lot', near\)/);
 });
 
-test('the cover of the big game card keeps to its own row in Safari', () => {
-    const rule = css.match(/\.game-btn\[data-game=runner\] \.game-cover \{ grid-area[^}]*\}/)[0];
+test('the cover of the big game cards keeps to its own row in Safari', () => {
+    const rule = css.match(/\.game-btn\.big \.game-cover \{ grid-area[^}]*\}/)[0];
     assert.match(rule, /align-self: stretch; height: auto;/);
 });

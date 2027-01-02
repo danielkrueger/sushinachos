@@ -31,7 +31,7 @@ const ChefJohnGames = (() => {
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas
     const testStage = testStageFrom(location); // teste de clima ou de chegada: etapa em que a corrida começa, ou null
     const testArrival = testStage !== null && new URLSearchParams(location.search).has('chegada');
-    const testSkate = testSkateFrom(location); // trecho de teste do skate (/?skate=1): 'normal', 'rapido' ou null
+    const testSkate = testSkateFrom(location); // teste do skate (/?skate=1): 'normal', 'rapido' ou null
     let held = false;              // celular em pé num jogo de tela deitada: nada anda até ele voltar
     let releaseTimer = null;
     const upright = window.matchMedia('(orientation: portrait) and (pointer: coarse)');
@@ -63,14 +63,14 @@ const ChefJohnGames = (() => {
     // Jogos com cenário 3D, montado por js/3d/boot.js.
     const is3D = type => type === 'runner' || type === 'skate';
 
-    // Shared payload for play events; the runner also reports the stage (etapa) reached.
+    // Shared payload for play events; the 3D games also report the stage reached.
     function playStats(score) {
         const data = {
             game: currentGameType,
             score: Math.max(0, Math.floor(score ?? currentGame?.score ?? 0)),
             duration: Math.round(playElapsed * 10) / 10
         };
-        if (currentGameType === 'runner' && currentGame) data.stage = currentGame.stage + 1;
+        if (is3D(currentGameType) && currentGame) data.stage = currentGame.stage + 1;
         return data;
     }
 
@@ -201,7 +201,8 @@ const ChefJohnGames = (() => {
         return /^(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(hostname);
     }
 
-    // /?skate=1 abre o trecho de teste do skate, e /?skate=rapido, já na velocidade máxima. Também só no endereço local, e não vale pontos.
+    // /?skate=1 abre o skate direto, e /?skate=rapido, já na velocidade máxima; com &clima=1 a 4, no começo daquela fase, e com &chegada=1,
+    // a 120 m do restaurante. Também só no endereço local, e não vale pontos.
     function testSkateFrom({ hostname, search }) {
         const asked = new URLSearchParams(search).get('skate');
         return isLocal(hostname) && asked !== null ? (asked === 'rapido' ? 'rapido' : 'normal') : null;
@@ -606,7 +607,7 @@ const ChefJohnGames = (() => {
         if (currentGame) currentGame.destroy();
         currentGame = null;
         document.getElementById('tutorial-title').textContent = 'Jogo atualizado';
-        document.getElementById('tutorial-text').textContent = 'Saiu uma versão nova da corrida. Recarregue a página para suas corridas valerem.';
+        document.getElementById('tutorial-text').textContent = 'Saiu uma versão nova do jogo. Recarregue a página para suas partidas valerem.';
         setStartButton(false);
         document.getElementById('tutorial-start-btn').textContent = 'Recarregar';
         document.getElementById('tutorial-overlay').classList.remove('hidden');
@@ -656,8 +657,7 @@ const ChefJohnGames = (() => {
         quitTracked = false;
         trackedDeliveryStage = -1;
         apiSession = null;
-        // O skate ainda é um teste local: sem sessão, ranking nem recorde.
-        if (window.ChefJohnRanking && currentGameType !== 'skate') {
+        if (window.ChefJohnRanking) {
             const session = { readyAt: 0, data: null, settled: false };
             session.opened = window.ChefJohnRanking.createSession(currentGameType).then(data => {
                 if (session.settled) return null; // chegou tarde: a corrida já começou com outra semente
@@ -695,7 +695,10 @@ const ChefJohnGames = (() => {
     function plantRun(seed) {
         currentGame.start(seed);
         if (currentGameType === 'skate') {
+            if (!testSkate) return;
             if (testSkate === 'rapido') { currentGame.passes = 80; currentGame.speed = currentGame.topSpeed(); }
+            const meters = testArrival ? SkateRules.LENGTH - 120 : (testStage || 0) * SkateRules.STAGE;
+            if (meters) Object.assign(currentGame, { x: meters * 20, stage: currentGame.stageAt(meters * 20), laid: -1, platforms: [{ ...currentGame.platforms[0], x: meters * 20 - 800 }] }).fillCourse();
             return;
         }
         if (testStage !== null) currentGame.stage = testStage;
@@ -829,8 +832,8 @@ const ChefJohnGames = (() => {
         cancelAnimationFrame(animationFrameId);
         const duration = Math.round(playElapsed * 10) / 10;
         track('game_over', endStats(score));
-        const counts = currentGameType !== 'skate' && (testStage === null || currentGameType !== 'runner');
-        const proof = currentGameType === 'runner' ? currentGame.report() : { score, duration };
+        const counts = !(currentGameType === 'skate' ? testSkate : currentGameType === 'runner' && testStage !== null);
+        const proof = is3D(currentGameType) ? currentGame.report() : { score, duration };
         pendingRanking = counts ? { duration, play: { game: currentGameType, ...proof } } : null;
 
         // Best score
@@ -861,7 +864,7 @@ const ChefJohnGames = (() => {
         const titles = score >= 100
             ? ['🍣 Incrível!', '🔥 Mandou bem!', '⭐ Espetacular!', '🏆 Mestre Sushinachos!']
             : ['🌮 Fim de Jogo!', '🥢 Boa tentativa!', '🍣 Quase lá!'];
-        document.getElementById('gameover-title').textContent =
+        document.getElementById('gameover-title').textContent = won ? '🛹 Você chegou ao Sushinachos!' :
             titles[Math.floor(Math.random() * titles.length)];
 
         handlePostGamePlayerFlow(counts ? score : 0);
