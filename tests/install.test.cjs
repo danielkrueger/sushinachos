@@ -14,6 +14,11 @@ test('iPhone and iPad get the steps of Safari, and only registered players get t
  for(const ua of [UA.iphone,UA.ipad]){const p=page(ua);p.tick();assert.ok(p.shown());assert.match(p.steps(),/Compartilhar[\s\S]*Adicionar à Tela de Início/);assert.equal(p.el('install-now').hidden,true);assert.equal(p.el('install-note').hidden,true);}
  const p=page(UA.iphone,{saved:{sushinachosPlayerToken:'x'}});p.tick();assert.equal(p.el('install-note').hidden,false);
 });
+test('Safari 26 on the iPhone shows the five touches in order; older ones and the iPad keep the short way',()=>{
+ const way=ua=>{const p=page(ua);p.tick();return p.steps().split('</li>').slice(0,-1).map(s=>s.replace(/<svg[\s\S]*?<\/svg>/g,'*').replace(/<[^>]+>/g,''));};
+ assert.deepEqual(way(UA.iphone),['Toque em * ao lado do endereço','Toque em * Compartilhar','Toque em * Ver Mais','Lá embaixo, toque em * Adicionar à Tela de Início','Toque em Adicionar e pronto!']);
+ for(const ua of [UA.iphone.replace('Version/26.0','Version/18.5'),UA.ipad])assert.deepEqual(way(ua),['Toque em * Compartilhar','Role e toque em * Adicionar à Tela de Início','Toque em Adicionar e pronto!']);
+});
 test('Android installs in one touch when the browser offers it, even after the balloon opened, and has steps otherwise',()=>{
  const p=page(UA.android);p.tick();assert.match(p.steps(),/Adicionar à tela inicial/);assert.equal(p.el('install-steps').hidden,false);
  let asked=0;p.events.beforeinstallprompt({preventDefault(){},prompt(){asked++;}});assert.equal(p.el('install-now').hidden,false);assert.equal(p.el('install-steps').hidden,true);
