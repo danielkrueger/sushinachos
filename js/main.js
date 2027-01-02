@@ -31,7 +31,6 @@ const ChefJohnGames = (() => {
     let stage3d = null;            // cenário 3D montado, reaproveitado entre partidas
     const testStage = testStageFrom(location); // teste de clima ou de chegada: etapa em que a corrida começa, ou null
     const testArrival = testStage !== null && new URLSearchParams(location.search).has('chegada');
-    const ninja3d = new URLSearchParams(location.search).get('ninja') === '3d'; // /?ninja=3d: o Sushi Ninja em 3D, ainda em aprovação
     let flat = false;              // o 3D do Ninja falhou: esta partida segue em 2D
     let hasMusic = false;          // a partida atual (jogo 3D) tem música
     let musicMoment = '', musicPace = 'normal';
@@ -59,7 +58,7 @@ const ChefJohnGames = (() => {
     }
 
     // Jogos com cenário 3D, montado por js/3d/boot.js.
-    const is3D = type => type === 'runner' || type === 'ninja' && ninja3d && !flat;
+    const is3D = type => type === 'runner' || type === 'ninja' && !flat;
 
     // Shared payload for play events; the runner also reports the stage (etapa) reached.
     function playStats(score) {
@@ -72,7 +71,7 @@ const ChefJohnGames = (() => {
         return data;
     }
 
-    // End of a play: the 3D run adds its graphics level and frame rate.
+    // End of a play: 3D games add their graphics level and frame rate.
     function endStats(score) {
         return { ...playStats(score), ...currentGame?.detail?.() };
     }
@@ -108,7 +107,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Um corte de mestre, uma chuva de sushis!\n\nDeslize o dedo na tela como uma lâmina para fatiar sushis, sashimis e temakis no ar.\nCorte várias comidas no mesmo golpe: combo até 4×!\n⚠️ Não corte: 🍽️ pratos vazios e 🥛 copos.\n\nVocê tem 3 vidas. Comida boa não pode cair!'
+                text: 'Deslize o dedo para fatiar as comidas e a SN Coin no ar.\nVárias no mesmo golpe: combo até 4×!\n\nVocê tem 3 vidas: comida ou moeda que cair tira uma.\n⚠️ Prato ou copo cortado encerra a partida na hora.'
             }
         },
         desktop: {
@@ -125,7 +124,7 @@ const ChefJohnGames = (() => {
             ninja: {
                 icon: '⚔️',
                 title: 'Sushi Ninja',
-                text: 'Um corte de mestre, uma chuva de sushis!\n\nClique e arraste o mouse pressionado para fatiar sushis, sashimis e temakis no ar.\nCorte várias comidas no mesmo golpe: combo até 4×!\n⚠️ Não corte: 🍽️ pratos vazios e 🥛 copos.\n\nVocê tem 3 vidas. Comida boa não pode cair!'
+                text: 'Clique e arraste o mouse para fatiar as comidas e a SN Coin no ar.\nVárias no mesmo golpe: combo até 4×!\n\nVocê tem 3 vidas: comida ou moeda que cair tira uma.\n⚠️ Prato ou copo cortado encerra a partida na hora.'
             }
         }
     };
@@ -171,7 +170,8 @@ const ChefJohnGames = (() => {
         refreshCampaigns();
         // Atalho direto para a corrida: /?3d=1
         if (testStage !== null || new URLSearchParams(location.search).get('3d') === '1') startGame('runner');
-        else if (ninja3d) startGame('ninja');
+        // e para o Sushi Ninja: /?ninja=3d
+        else if (new URLSearchParams(location.search).get('ninja') === '3d') startGame('ninja');
     }
 
     // /?clima=1 a 4 abre a corrida direto naquele clima, e /?chegada=1 a 4, a 120 m do fim dele. Não valem pontos. Só no servidor de desenvolvimento,
@@ -575,6 +575,8 @@ const ChefJohnGames = (() => {
         screens.game.classList.remove('is-3d');
         const size = getCanvasLogicalSize(), game = new PizzaNinjaGame(canvas, size.width, size.height, handleGameOver);
         for (const key of Object.keys(new NinjaRules(1, 1, null))) if (!['w', 'h', 'onGameOver'].includes(key)) game[key] = old[key];
+        const seen = old.detail?.();
+        game.detail = () => ({ ...seen, detail_end: '2d' });
         old.destroy();
         currentGame = game;
         resizeCanvas();
@@ -630,6 +632,7 @@ const ChefJohnGames = (() => {
         const size = getCanvasLogicalSize();
         const Game = { catcher: PizzaCatcherGame, ninja: PizzaNinjaGame }[currentGameType];
         currentGame = running ? stage3d.createGame(size.width, size.height, handleGameOver) : new Game(canvas, size.width, size.height, handleGameOver);
+        if (flat) currentGame.detail = () => ({ detail_start: '2d', detail_end: '2d', detail_changes: 0 });
         if (runner) plantRun();
         else currentGame.start();
         hasMusic = running;

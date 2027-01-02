@@ -9,7 +9,7 @@ import { createGarden } from './ninja-garden.js';
 import { createEffects } from './ninja-effects.js';
 import { effects as sounds } from './ninja-sounds.js';
 import { createMascot } from './mascot.js';
-import { createPace } from './pace.js';
+import { createPace, createTally } from './pace.js';
 
 const QUALITY = {
     alta: { ratio: 2, shadow: 2048, bloom: true },
@@ -74,10 +74,12 @@ export async function createStage({ host, quality, onLost }) {
         resize(width, height);
     }
     const pace = createPace(first), watch = { time: -1.5, frames: 0, last: 0 }, rewind = () => { watch.time = -1.5; watch.frames = 0; };
-    function change(next) { if (next) { applyQuality(next); rewind(); } }
+    function change(next) { if (next) { applyQuality(next); rules.tally?.change(next); rewind(); } }
     function watchFrames() {
         const now = performance.now(), real = (now - watch.last) / 1000; watch.last = now;
-        if (real > 0.5 || fixed) return;
+        if (real > 0.5) return;
+        rules.tally.frame(real);
+        if (fixed) return;
         watch.time += real; if (watch.time > 0) watch.frames++;
         if (watch.time < 2) return;
         const fps = watch.frames / watch.time; watch.frames = 0; watch.time = 0; change(pace.measure(fps));
@@ -143,7 +145,7 @@ export async function createStage({ host, quality, onLost }) {
     function paint(dt) { renderer.info.reset(); if (composer) composer.render(dt); else renderer.render(scene, camera); }
     function clear() { for (const [item, view] of shown) food.give(item.id, view); shown.clear(); effects.clear(); }
     function draw(next, dt) {
-        if (rules !== next) { rules = next; clear(); mood = { name: 'idle', left: 0, total: 1 }; message = toast.textContent = ''; messageTime = 0; hudLives = hudLevel = -1; shake = 0; rewind(); if (!fixed) change(pace.better()); }
+        if (rules !== next) { rules = next; clear(); mood = { name: 'idle', left: 0, total: 1 }; message = toast.textContent = ''; messageTime = 0; hudLives = hudLevel = -1; shake = 0; rewind(); if (!fixed) change(pace.better()); rules.tally ||= createTally(level); }
         time += dt; garden.update(dt, time, clamp((rules.level - 4) / 6, 0, 1), calm);
         drawCamera(dt); drawItems(dt); drawCook(dt); drawHud(dt); canvas.classList.add('on');
         if (!rules.intro && !rules.isGameOver) watchFrames();
@@ -201,6 +203,7 @@ export class Ninja3D extends NinjaRules {
     // Lidos por js/main.js para conduzir a música.
     get state() { return this.isGameOver ? 'gameover' : 'playing'; }
     get stage() { return 0; }
+    detail() { return this.tally?.report(); }
     advance(dt) { this.intro = false; this.elapsed += dt; super.update(dt); }
     // Abertura: o jardim atrás do tutorial, sem a partida andar.
     preview(dt) { this.intro = true; this.elapsed += dt; this.render(); }

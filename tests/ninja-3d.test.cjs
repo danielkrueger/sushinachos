@@ -82,20 +82,30 @@ test('every sound effect runs with the tools the audio hands over, and the combo
 
 // ---- Ligação com a página ----
 const main=fs.readFileSync('js/main.js','utf8');
-test('the new version opens only by its address; the menu keeps the current one',()=>{
- assert.match(main,/const ninja3d = new URLSearchParams\(location\.search\)\.get\('ninja'\) === '3d'/);
- const is3D=(ninja3d,flat)=>vm.runInNewContext(`${main.match(/const is3D = .*;/)[0]}is3D`,{ninja3d,flat});
- assert.equal(is3D(false,false)('ninja'),false);assert.equal(is3D(true,false)('ninja'),true);assert.equal(is3D(true,true)('ninja'),false);
- for(const ninja3d of [true,false]){assert.equal(is3D(ninja3d,false)('runner'),true);assert.equal(is3D(ninja3d,false)('catcher'),false);}
+test('the menu opens the 3D game, and a failure keeps this match in 2D',()=>{
+ const is3D=flat=>vm.runInNewContext(`${main.match(/const is3D = .*;/)[0]}is3D`,{flat});
+ assert.equal(is3D(false)('ninja'),true);assert.equal(is3D(true)('ninja'),false);
+ assert.equal(is3D(false)('runner'),true);assert.equal(is3D(false)('catcher'),false);
+ assert.match(main,/get\('ninja'\) === '3d'\) startGame\('ninja'\)/);
+});
+test('the end of a match reports the graphics level and the frame rate',async()=>{
+ const {Ninja3D}=await modules(),{createTally}=await import('../js/3d/pace.js'),game=new Ninja3D(null,390,844,null);
+ assert.equal(game.detail(),undefined);game.tally=createTally('media');for(let i=0;i<120;i++)game.tally.frame(1/60);game.tally.change('baixa');
+ assert.deepEqual(game.detail(),{detail_start:'media',detail_end:'baixa',detail_changes:1,fps:60});
+});
+test('the cover and the tutorial pictures are in the repository',()=>{
+ assert.match(fs.readFileSync('js/covers.js','utf8'),/assets\/ninja-3d-cover\.jpg/);assert.match(fs.readFileSync('css/ninja-3d.css','utf8'),/assets\/ninja-3d-guide\.webp/);
+ for(const file of ['ninja-3d-cover.jpg','ninja-3d-guide.webp'])assert.ok(fs.existsSync(`assets/${file}`),file);
 });
 test('when 3D fails in the middle, the 2D game goes on from the same point, paused and without music',()=>{
  const source=main.match(/function playFlat\(old\) \{[\s\S]*?\r?\n    \}/)[0],calls=[],{Game}=load(5),Rules=load(5,'NinjaRules').Game;
- const old=new Rules(390,844,()=>calls.push('fim antigo'));Object.assign(old,{score:57,lives:1,level:4,levelTimer:6,waveInterval:.92});old.items=[{id:'sushi',x:1}];
+ const old=new Rules(390,844,()=>calls.push('fim antigo'));Object.assign(old,{score:57,lives:1,level:4,levelTimer:6,waveInterval:.92});old.items=[{id:'sushi',x:1}];old.detail=()=>({detail_start:'media',detail_end:'baixa',detail_changes:1,fps:31});
  const scope={flat:false,tutorial:false,hasMusic:true,currentGame:null,NinjaRules:Rules,PizzaNinjaGame:Game,canvas:{getContext:()=>({})},screens:{game:{classList:{remove:c=>calls.push(`sem ${c}`)}}},window:{ChefJohnAudio:{prepareMusic:on=>calls.push(`música ${on}`)}},
   useNotch(){},actuallyStartGame:()=>calls.push('do começo'),getCanvasLogicalSize:()=>({width:844,height:390}),handleGameOver:score=>calls.push(`fim ${score}`),resizeCanvas:()=>calls.push('desenha')};
  vm.runInNewContext(`${source}playFlat(old);`,Object.assign(scope,{old}));
  const game=scope.currentGame;assert.ok(game instanceof Game);assert.deepEqual([game.score,game.lives,game.level,game.levelTimer,game.waveInterval,game.items.length,game.w,game.h],[57,1,4,6,.92,1,844,390]);
  assert.deepEqual(calls,['música false','sem is-3d','desenha']);assert.equal(scope.flat,true);assert.equal(scope.hasMusic,false);
+ assert.deepEqual({...game.detail()},{detail_start:'media',detail_end:'2d',detail_changes:1,fps:31});
  game.items=[];game.gameOver();game.update(1);assert.equal(calls.at(-1),'fim 57');
  calls.length=0;vm.runInNewContext(`${source}playFlat();`,scope);assert.deepEqual(calls,['do começo']);
 });
