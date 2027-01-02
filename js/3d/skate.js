@@ -48,7 +48,7 @@ export async function createStage({ host, quality, onLost }) {
     view.wire({ sun, glare });
     lights.fill.position.set(14, 7, 5);
 
-    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, gust = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, notice = 0;
+    let rules = null, time = 0, width = 1, height = 1, impact = false, close = 1, party = 0, rise = 0, gust = 0, lift = 0, landed = 9, airborne = false, trick = -1, push = 0, rest = 1.2, slope = 0, notice = 0;
     function resize(w, h) { width = w; height = h; view.resize(w, h); effects.scale.value = h * renderer.getPixelRatio() * 2; }
 
     // ---- Cenário ----
@@ -145,8 +145,11 @@ export async function createStage({ host, quality, onLost }) {
         // ---- Câmera: sempre de lado. Na abertura chega perto; na chegada abre para caber a festa. ----
         const aspect = camera.aspect, ease = (v, to, k) => calm ? to : damp(v, to, k, dt);
         close = ease(close, menu ? 1 : 0, 3); party = ease(party, r.state === 'arriving' || r.arrivalTime > 0 ? 1 : 0, 1.6); rise = damp(rise, Math.max(0, y), 7, dt);
-        const play = clamp(16 / aspect, 7.9, 13) * (calm ? 1 : 1 + gust * 0.07), tall = lerp(lerp(play, clamp(16 / aspect, 9.8, 13), party), clamp(7.5 / aspect, 4.2, 8), close), far = tall / 2 / Math.tan(degToRad(FOV / 2)), wide = tall * aspect;
-        const z = -wide * lerp(lerp(calm ? 0.3 : 0.3 - gust * 0.05, 0.02, party), 0.2, close), low = lerp(TOP + tall * 0.37 - 0.55, TOP + 1.2, close) + Math.max(0, rise - 1.6) * 0.5;
+        // Tela muito baixa (Safari deitado, com as barras): mostra menos altura, para o mascote não encolher, e sobe um pouco para caber a moeda alta.
+        const floorTall = clamp(17 / aspect, 6.2, 7.9), tight = calm ? 0 : (7.9 - floorTall) / 1.7, high = tight && rules.platforms.some(p => p.coin && !p.coin.taken && p.coin.height > 150 && p.coin.x > rules.x - 40 && p.coin.x < rules.x + 480) ? 0.5 * tight : 0;
+        lift = damp(lift, high, 3, dt);
+        const play = clamp(16 / aspect, calm ? 7.9 : floorTall, 13) * (calm ? 1 : 1 + gust * 0.07), tall = lerp(lerp(play, clamp(16 / aspect, 9.8, 13), party), clamp(7.5 / aspect, 4.2, 8), close), far = tall / 2 / Math.tan(degToRad(FOV / 2)), wide = tall * aspect;
+        const z = -wide * lerp(lerp(calm ? 0.3 : 0.3 - gust * 0.05, 0.02, party), 0.2, close), low = lerp(TOP + tall * 0.37 - 0.55, TOP + 1.2, close) + Math.max((1 - close) * (1 - party) * lift, Math.max(0, rise - 1.6) * lerp(0.5, 0.38, tight)) + (1 - close) * (1 - party) * tight * 0.55;
         camera.fov = FOV; camera.position.set(far, low + far * 0.135, z); 
         if (r.state === 'gameover' && r.crashTime < 0.3 && !calm) { const s = (0.3 - r.crashTime) * 0.5; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s; }
         camera.lookAt(0, low, z); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
@@ -161,11 +164,13 @@ export async function createStage({ host, quality, onLost }) {
         if (label.textContent !== text) label.textContent = text;
         if (toast.textContent !== message) toast.textContent = message;
         // O gesto fica acima e à frente do mascote, sem tapar o piso.
-        spot.set(0, TOP + 1.1, 0).project(camera); hint(rules, (spot.x + 1) / 2 * width - Math.min(120, width * 0.13), (1 - spot.y) / 2 * height);
+        spot.set(0, TOP + 1.1, 0).project(camera); const small = height < 330 ? 0.78 : 1, y = (1 - spot.y) / 2 * height;
+        hint(rules, (spot.x + 1) / 2 * width - Math.min(120, width * 0.13), view.touch ? Math.min(y, height - 80 - 102 * small) : y, small); // no toque, sem descer até o botão do turbo
     }
     function draw(next, dt) {
         if (rules !== next) { rules = next; rules.tally ||= view.newTally(); view.measure(rules.tally); impact = airborne = false; landed = 9; push = slope = party = rise = gust = 0; rest = 0.5; notice = 0; view.retry(); storm.reset(); climate.set(rules.stage); }
         if (climate.stage !== rules.stage) { climate.change(rules.stage); notice = 3.4; }
+        if (host.dataset.stage !== String(rules.stage)) host.dataset.stage = rules.stage; // cor da barra do navegador (css/3d.css)
         climate.update(dt); notice -= dt;
         time += dt; shared.uTime.value = calm ? 1 : time;
         placeWorld(); animate(dt); drawHud(); canvas.classList.add('on');

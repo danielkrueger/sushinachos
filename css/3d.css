@@ -78,6 +78,11 @@
 
 /* ---- Nacho no Skate: só com a tela deitada, até as bordas do aparelho. ---- */
 #game-screen.is-3d[data-game="skate"] { background: linear-gradient(#cba6a4, #e9bb92 34%, #6e6f8b 35%, #59a7a3 62%, #efcf9f 63%, #e2b685 76%, #c07a4e 77%); }
+/* O Safari pinta a barra dele com a cor do fundo da página: aqui ela acompanha o céu de cada fase. */
+:is(html, body):has(#game-screen.active[data-game="skate"]) { background: #c9a5a6; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="1"]) { background: #b77f95; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="2"]) { background: #4a5f96; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="3"]) { background: #73777e; }
 #game-screen[data-game="skate"] .game-hud { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
 #game-screen.is-3d[data-game="skate"] .tutorial-content p { font-size: 15px; }
 /* No canto de trás: à direita o botão taparia o que vem pela frente. */

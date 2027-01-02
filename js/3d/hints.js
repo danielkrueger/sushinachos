@@ -48,7 +48,8 @@ export function createSkateGuide() {
                 const next = rules.platforms[i + 1], edge = p.x + p.width, o = p.obstacle;
                 if (watching) return;
                 const way = o && SkateRules.HANGING.includes(o.kind) ? 'down' : 'tap';
-                if (o && !['gull', 'puddle'].includes(o.kind) && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.pace < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
+                // Com um vão antes do obstáculo suspenso, o gesto espera: abaixar ali seria cair.
+                if (o && !['gull', 'puddle'].includes(o.kind) && (way === 'tap' || p.x <= rules.x) && o.x - 40 > rules.x && !learned.has(way) && (o.x - 40 - rules.x) / rules.pace < WARN) watching = { way, x: o.x - 40, end: o.x + 40 };
                 else if (next && edge > rules.x && !p.ramp && !learned.has(next.wide ? 'twice' : 'tap') && (edge - rules.x) / rules.pace < WARN) watching = { way: next.wide ? 'twice' : 'tap', x: edge, end: next.x };
             });
         }
@@ -68,12 +69,12 @@ const KEY = `<div class="r3-key"><svg viewBox="0 0 40 40"><path d="M20 33V8M9 19
 export function createHint(hud, touch, guide = createGuide()) {
     const box = document.createElement('div');
     box.className = 'r3-hint'; box.setAttribute('aria-hidden', 'true'); box.innerHTML = touch ? HAND : KEY; hud.append(box);
-    return (rules, x, y) => {
+    return (rules, x, y, size = 1) => {
         const hint = guide(rules);
         box.classList.toggle('on', Boolean(hint));
         box.classList.toggle('now', Boolean(hint?.now));
         if (!hint) return;
         if (box.dataset.way !== hint.way) box.dataset.way = hint.way;
-        box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        box.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)${size === 1 ? '' : ` scale(${size})`}`;
     };
 }
