@@ -1,12 +1,10 @@
-class PizzaNinjaGame {
-    constructor(canvas, logicalWidth, logicalHeight, onGameOver) {
-        this.canvas = canvas;
-        this.ctx = canvas.getContext('2d');
-        this.w = logicalWidth;
-        this.h = logicalHeight;
+// Regras do Sushi Ninja, sem desenho: quem joga em 2D (PizzaNinjaGame, abaixo) ou em 3D (js/3d/ninja.js) só mostra este estado.
+// O desenho fica sabendo do que aconteceu pelos ganchos on*, que aqui não fazem nada.
+class NinjaRules {
+    constructor(w, h, onGameOver) {
+        this.w = w;
+        this.h = h;
         this.onGameOver = onGameOver;
-        this.score = 0;
-
         this.start();
     }
 
@@ -19,8 +17,6 @@ class PizzaNinjaGame {
         this.lastX = null;
         this.lastY = null;
         this.items = [];
-        this.particles = [];
-        this.popups = [];
         this.trail = [];
         this.waveTimer = 0;
         this.levelTimer = 0;
@@ -108,7 +104,7 @@ class PizzaNinjaGame {
             this.levelTimer = 0;
             this.level++;
             this.waveInterval = Math.max(0.75, 1.2 - (this.level * 0.07));
-            this.addPopup(this.w / 2, this.h / 2, `🔥 Nível ${this.level}!`, '#FFD700', 36);
+            this.onLevel();
         }
 
         if (this.waveTimer >= this.waveInterval) {
@@ -138,15 +134,137 @@ class PizzaNinjaGame {
                 // Perde vida apenas se deixar comida boa cair (pratos/copos caírem sem cortar é bom!)
                 if (!item.bad && !item.sliced) {
                     this.lives--;
-                    if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.play('damage');
-                    this.addPopup(item.x, this.h - 80, '💔 Escapou!', '#FF5252', 22);
+                    this.onMiss(item);
                     if (this.lives <= 0) {
-                        this.gameOver('A comida caiu no chão!');
+                        this.gameOver();
                     }
                 }
                 this.items.splice(i, 1);
             }
         }
+    }
+
+    // dx, dy: direção do gesto que cortou.
+    sliceItem(item, dx = 1, dy = 0) {
+        // Se fatiar prato ou copo -> quebra a louça e game over!
+        if (item.dish) {
+            this.onBreak(item, dx, dy);
+            this.gameOver();
+            return;
+        }
+
+        this.combo++;
+        let multiplier = Math.min(this.combo, 4);
+        let pts = item.pts * multiplier;
+        this.score = Math.max(0, this.score + pts);
+        this.onSlice(item, pts, multiplier, dx, dy);
+    }
+
+    gameOver() {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.endTimer = .25;
+        this.onOver();
+    }
+
+    checkCollisions(x1, y1, x2, y2) {
+        if (this.isGameOver) return;
+
+        for (let i = this.items.length - 1; i >= 0; i--) {
+            let item = this.items[i];
+
+            let minX = Math.min(x1, x2) - item.size;
+            let maxX = Math.max(x1, x2) + item.size;
+            let minY = Math.min(y1, y2) - item.size;
+            let maxY = Math.max(y1, y2) + item.size;
+
+            if (item.x >= minX && item.x <= maxX && item.y >= minY && item.y <= maxY) {
+                let l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+                let t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((item.x - x1) * (x2 - x1) + (item.y - y1) * (y2 - y1)) / l2));
+                let projX = x1 + t * (x2 - x1);
+                let projY = y1 + t * (y2 - y1);
+
+                let dist = Math.sqrt((item.x - projX) ** 2 + (item.y - projY) ** 2);
+
+                if (dist < item.size * 0.65) {
+                    this.sliceItem(item, x2 - x1, y2 - y1);
+                    this.items.splice(i, 1);
+                    if (this.isGameOver) return;
+                }
+            }
+        }
+    }
+
+    onTouchStart(x, y, event) {
+        if (this.isGameOver) return;
+        this.slicing = true;
+        this.lastX = x;
+        this.lastY = y;
+        this.combo = 0;
+        this.trail = [{ x, y, life: 1 }];
+    }
+
+    onTouchMove(x, y, event) {
+        if (!this.slicing || this.isGameOver) return;
+
+        if (this.lastX !== null && this.lastY !== null) {
+            const dx = x - this.lastX;
+            const dy = y - this.lastY;
+            if (dx * dx + dy * dy < 4) return;
+        }
+
+        this.trail.push({ x, y, life: 1 });
+        if (this.trail.length > 22) this.trail.shift();
+
+        this.checkCollisions(this.lastX, this.lastY, x, y);
+
+        this.lastX = x;
+        this.lastY = y;
+    }
+
+    onTouchEnd(x, y, event) {
+        this.slicing = false;
+        this.lastX = null;
+        this.lastY = null;
+        if (this.combo > 1) {
+            this.onCombo(this.combo);
+        }
+        this.combo = 0;
+    }
+
+    onKeyDown(key) {
+    }
+
+    destroy() {
+        this.onGameOver = null;
+        this.endTimer = 0;
+    }
+
+    onLevel() {}
+    onMiss(item) {}
+    onSlice(item, pts, multiplier, dx, dy) {}
+    onBreak(item, dx, dy) {}
+    onCombo(count) {}
+    onOver() {}
+}
+
+class PizzaNinjaGame extends NinjaRules {
+    constructor(canvas, logicalWidth, logicalHeight, onGameOver) {
+        super(logicalWidth, logicalHeight, onGameOver);
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+    }
+
+    start() {
+        super.start();
+        this.particles = [];
+        this.popups = [];
+    }
+
+    update(dt) {
+        const over = this.isGameOver;
+        super.update(dt);
+        if (over) return;
 
         // Partículas
         for (let i = this.particles.length - 1; i >= 0; i--) {
@@ -376,8 +494,25 @@ class PizzaNinjaGame {
         this.popups.push({ x, y, text, color, size, life: 1.2 });
     }
 
+    onLevel() {
+        this.addPopup(this.w / 2, this.h / 2, `🔥 Nível ${this.level}!`, '#FFD700', 36);
+    }
+
+    onMiss(item) {
+        if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.play('damage');
+        this.addPopup(item.x, this.h - 80, '💔 Escapou!', '#FF5252', 22);
+    }
+
+    onCombo(count) {
+        this.addPopup(this.w / 2, this.h / 3, `🔥 ${count}x COMBO!`, '#00E5FF', 38);
+    }
+
+    onOver() {
+        this.addPopup(this.w / 2, this.h / 2 - 50, '💀 Fim de Jogo!', '#FF1744', 44);
+    }
+
     // Quebra de louça (prato ou copo) com estilhaços voando
-    breakDish(item) {
+    onBreak(item) {
         let isGlass = item.id === 'glass';
         let colors = isGlass
             ? ['#E0F7FA', '#B2EBF2', '#80DEEA', '#FFFFFF', '#4DD0E1']
@@ -406,7 +541,6 @@ class PizzaNinjaGame {
 
         let label = isGlass ? '💥 QUEBROU O COPO!' : '💥 QUEBROU O PRATO!';
         this.addPopup(item.x, item.y, label, '#FF1744', 36);
-        this.gameOver(`Você quebrou as louças do restaurante!`);
     }
 
     createHalves(item) {
@@ -454,19 +588,8 @@ class PizzaNinjaGame {
         }
     }
 
-    sliceItem(item) {
-        // Se fatiar prato ou copo -> quebra a louça e game over!
-        if (item.dish) {
-            this.breakDish(item);
-            return;
-        }
-
-        this.combo++;
+    onSlice(item, pts, multiplier) {
         if (typeof ChefJohnAudio !== 'undefined') ChefJohnAudio.play(item.isCoin ? 'coin' : item.bad ? 'damage' : 'slice');
-        let multiplier = Math.min(this.combo, 4);
-        let pts = item.pts * multiplier;
-        this.score = Math.max(0, this.score + pts);
-
         let color, text;
         if (item.bad) {
             color = '#FF5252';
@@ -483,86 +606,5 @@ class PizzaNinjaGame {
 
         this.addPopup(item.x, item.y - 20, text, color, 28);
         this.createHalves(item);
-    }
-
-    gameOver(reason) {
-        if (this.isGameOver) return;
-        this.isGameOver = true;
-        this.endTimer = .25;
-        this.addPopup(this.w / 2, this.h / 2 - 50, '💀 Fim de Jogo!', '#FF1744', 44);
-
-    }
-
-    checkCollisions(x1, y1, x2, y2) {
-        if (this.isGameOver) return;
-
-        for (let i = this.items.length - 1; i >= 0; i--) {
-            let item = this.items[i];
-
-            let minX = Math.min(x1, x2) - item.size;
-            let maxX = Math.max(x1, x2) + item.size;
-            let minY = Math.min(y1, y2) - item.size;
-            let maxY = Math.max(y1, y2) + item.size;
-
-            if (item.x >= minX && item.x <= maxX && item.y >= minY && item.y <= maxY) {
-                let l2 = (x2 - x1) ** 2 + (y2 - y1) ** 2;
-                let t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((item.x - x1) * (x2 - x1) + (item.y - y1) * (y2 - y1)) / l2));
-                let projX = x1 + t * (x2 - x1);
-                let projY = y1 + t * (y2 - y1);
-
-                let dist = Math.sqrt((item.x - projX) ** 2 + (item.y - projY) ** 2);
-
-                if (dist < item.size * 0.65) {
-                    this.sliceItem(item);
-                    this.items.splice(i, 1);
-                    if (this.isGameOver) return;
-                }
-            }
-        }
-    }
-
-    onTouchStart(x, y, event) {
-        if (this.isGameOver) return;
-        this.slicing = true;
-        this.lastX = x;
-        this.lastY = y;
-        this.combo = 0;
-        this.trail = [{ x, y, life: 1 }];
-    }
-
-    onTouchMove(x, y, event) {
-        if (!this.slicing || this.isGameOver) return;
-
-        if (this.lastX !== null && this.lastY !== null) {
-            const dx = x - this.lastX;
-            const dy = y - this.lastY;
-            if (dx * dx + dy * dy < 4) return;
-        }
-
-        this.trail.push({ x, y, life: 1 });
-        if (this.trail.length > 22) this.trail.shift();
-
-        this.checkCollisions(this.lastX, this.lastY, x, y);
-
-        this.lastX = x;
-        this.lastY = y;
-    }
-
-    onTouchEnd(x, y, event) {
-        this.slicing = false;
-        this.lastX = null;
-        this.lastY = null;
-        if (this.combo > 1) {
-            this.addPopup(this.w / 2, this.h / 3, `🔥 ${this.combo}x COMBO!`, '#00E5FF', 38);
-        }
-        this.combo = 0;
-    }
-
-    onKeyDown(key) {
-    }
-
-    destroy() {
-        this.onGameOver = null;
-        this.endTimer = 0;
     }
 }
