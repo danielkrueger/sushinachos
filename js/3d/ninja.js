@@ -52,7 +52,7 @@ export async function createStage({ host, quality, onLost }) {
 
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 0.2, 1500), plane = new THREE.Group(), fine = level === 'alta';
     // Luz só das comidas: acompanha a câmera e não alcança o jardim.
-    const glow = new THREE.PointLight('#fff0dc', 13, 6.5, 1.4); glow.position.set(-0.9, 1.5, -1.1);
+    const glow = new THREE.PointLight('#fff0dc', 7.5, 6.5, 1.4); glow.position.set(-0.9, 1.5, -1.1);
     camera.add(plane, glow); scene.add(camera);
     window.ChefJohnAudio?.addEffects?.(sounds);
     const food = createFood(fine); await breathe();
@@ -68,9 +68,9 @@ export async function createStage({ host, quality, onLost }) {
         composer?.passes.forEach(p => p.dispose?.()); composer?.dispose(); composer = null;
         if (q.bloom) {
             composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-            composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.3, 0.55, 1.05)); composer.addPass(new OutputPass());
+            composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.14, 0.45, 1.2)); composer.addPass(new OutputPass());
         }
-        garden.halo.gain.value = composer ? 0.5 : 0.2; // sem pós-processamento a soma de luz pesa mais
+        garden.halo.gain.value = composer ? 0.24 : 0.1; // sem pós-processamento a soma de luz pesa mais
         resize(width, height);
     }
     const pace = createPace(first), watch = { time: -1.5, frames: 0, last: 0 }, rewind = () => { watch.time = -1.5; watch.frames = 0; };

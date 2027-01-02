@@ -278,7 +278,7 @@ export async function createGarden({ renderer, scene, food, fine, breathe }) {
         update(dt, time, heat, calm) {
             fire += (heat - fire) * Math.min(1, dt * 0.8);
             air.uTime.value = calm ? 1 : time; air.uWind.value = 1 + fire * 2.6; if (!calm) air.uFlow.value += dt * (0.55 + fire * 2.6);
-            const glow = 1 + fire * 1.15, flicker = calm ? 1 : 1 + Math.sin(time * 7.3) * 0.03 + Math.sin(time * 11.9) * 0.02; air.uLamps.value = glow; M.paper.emissiveIntensity = 1.05 * glow; M.glow.emissiveIntensity = 1.6 * glow; for (const l of lamps) l.intensity = 9 * glow * flicker;
+            const glow = 1 + fire * 0.6, flicker = calm ? 1 : 1 + Math.sin(time * 7.3) * 0.03 + Math.sin(time * 11.9) * 0.02; air.uLamps.value = glow; M.paper.emissiveIntensity = 0.55 * glow; M.glow.emissiveIntensity = 0.95 * glow; for (const l of lamps) l.intensity = 5 * glow * flicker;
             sky.heat.value = fire; petals.geometry.instanceCount = Math.round(petals.geometry.attributes.seed.count * (calm ? 0.16 : 0.3 + fire * 0.7));
             const where = halo.mesh.geometry.attributes.position, swing = calm ? 0 : 0.05 + fire * 0.13;
             hanging.forEach((h, i) => {

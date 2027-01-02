@@ -90,7 +90,7 @@ function createMaterials() {
         glass: std({ color: '#d6f3ff', roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.36, envMapIntensity: 2.4, emissive: '#5ab8e8', emissiveIntensity: 0.2, side: THREE.DoubleSide, depthWrite: false }),
         glassIn: std({ color: '#effcff', roughness: 0.15, emissive: '#9adcf5', emissiveIntensity: 0.5, side: THREE.DoubleSide }),
         water: std({ color: '#49b6e6', roughness: 0.05, transparent: true, opacity: 0.6, emissive: '#1f7fc0', emissiveIntensity: 0.35 }),
-        shade: aura('10,8,34', 0.62, THREE.NormalBlending), shine: aura('255,178,40', 0.6, THREE.AdditiveBlending),
+        shade: aura('10,8,34', 0.62, THREE.NormalBlending), shine: aura('255,178,40', 0.26, THREE.AdditiveBlending),
         rim: new THREE.MeshBasicMaterial({ color: '#2a0410', side: THREE.DoubleSide, fog: false }),
         danger: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 0.012, 0.01), side: THREE.DoubleSide, fog: false })
     };

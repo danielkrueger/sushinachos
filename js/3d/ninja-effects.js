@@ -42,7 +42,7 @@ export function createEffects(plane, food, fine) {
     const sparks = new THREE.Points(sparkGeometry, new THREE.ShaderMaterial({
         uniforms: { scale }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: 'attribute vec4 tint; attribute float size; uniform float scale; varying vec4 vTint; void main() { vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_PointSize = size * scale; }',
-        fragmentShader: 'varying vec4 vTint; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vTint.rgb * vTint.a * (smoothstep(1., 0., d) * .6 + smoothstep(.4, .1, d)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+        fragmentShader: 'varying vec4 vTint; void main() { float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vTint.rgb * vTint.a * (smoothstep(1., 0., d) * .3 + smoothstep(.4, .1, d) * .6), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
     })), sparkList = Array.from({ length: SPARKS }, () => ({ life: 0, total: 1, vx: 0, vy: 0, size: 0 })); let nextSpark = 0;
     sparks.frustumCulled = false; sparks.renderOrder = 6; plane.add(sparks);
     function spark(x, y, vx, vy, radius, life, color) {
@@ -54,7 +54,7 @@ export function createEffects(plane, food, fine) {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
             uniforms: { k: { value: 1 }, tint: { value: new THREE.Color() } }, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
             vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-            fragmentShader: 'varying vec2 p; uniform float k; uniform vec3 tint; void main() { float w = (1. - p.x * p.x) * (1. - k), line = w * w * .16 / (abs(p.y) + .02) * smoothstep(1., .2, abs(p.y)); float halo = smoothstep(1., 0., length(p * vec2(1.4, 1.))) * (1. - k) * .5; gl_FragColor = vec4(mix(tint, vec3(1.), .5) * line + tint * halo, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+            fragmentShader: 'varying vec2 p; uniform float k; uniform vec3 tint; void main() { float w = (1. - p.x * p.x) * (1. - k), line = w * w * .06 / (abs(p.y) + .02) * smoothstep(1., .2, abs(p.y)); float halo = smoothstep(1., 0., length(p * vec2(1.4, 1.))) * (1. - k) * .14; gl_FragColor = vec4(mix(tint, vec3(1.), .5) * line + tint * halo, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
         })); m.visible = false; m.renderOrder = 7; m.frustumCulled = false; plane.add(m); return { m, life: 0 };
     }); let nextFlash = 0;
     function flash(x, y, angle, length, color) { const f = flashes[nextFlash]; nextFlash = (nextFlash + 1) % FLASHES; f.life = 1; f.m.position.set(x, y, 2); f.m.rotation.z = angle; f.m.scale.set(length, length * 0.42, 1); f.m.material.uniforms.tint.value.set(color); f.m.visible = true; }
@@ -76,7 +76,7 @@ export function createEffects(plane, food, fine) {
     const trail = new THREE.Mesh(trailGeometry, new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         vertexShader: 'attribute vec2 edge; varying vec2 vEdge; void main() { vEdge = edge; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-        fragmentShader: `varying vec2 vEdge; void main() { float d = abs(vEdge.x), life = vEdge.y; vec3 color = vec3(.05, .5, 1.) * pow(1. - d, 2.) * .8 + vec3(.25, .85, 1.1) * smoothstep(.55, .1, d) * .7 + vec3(1.1) * smoothstep(.26, .12, d);
+        fragmentShader: `varying vec2 vEdge; void main() { float d = abs(vEdge.x), life = vEdge.y; vec3 color = vec3(.05, .5, 1.) * pow(1. - d, 2.) * .8 + vec3(.25, .85, 1.1) * smoothstep(.55, .1, d) * .7 + vec3(.7) * smoothstep(.26, .12, d);
             gl_FragColor = vec4(color, smoothstep(.3, .1, d));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
