@@ -75,3 +75,77 @@
 }
 /* Com a faixa da entrega aberta, o recado repetiria o título dela. */
 #game-screen.is-3d:has(~ #delivery-overlay:not(.hidden)) :is(.r3-toast, .r3-stage) { display: none; }
+
+/* ---- Nacho no Skate: só com a tela deitada, até as bordas do aparelho. ---- */
+#game-screen.is-3d[data-game="skate"] { background: linear-gradient(#cba6a4, #e9bb92 34%, #6e6f8b 35%, #59a7a3 62%, #efcf9f 63%, #e2b685 76%, #c07a4e 77%); }
+/* O Safari pinta a barra dele com a cor do fundo da página: aqui ela acompanha o céu de cada fase. */
+:is(html, body):has(#game-screen.active[data-game="skate"]) { background: #c9a5a6; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="1"]) { background: #b77f95; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="2"]) { background: #4a5f96; }
+:is(html, body):has(#game-screen.active[data-game="skate"][data-stage="3"]) { background: #73777e; }
+#game-screen[data-game="skate"] .game-hud { padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+#game-screen.is-3d[data-game="skate"] .tutorial-content p { font-size: 15px; }
+/* No canto de trás: à direita o botão taparia o que vem pela frente. */
+#game-screen.is-3d[data-game="skate"] .runner-controls { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); }
+.r3-hint[data-way="tap"], .r3-hint[data-way="twice"] { --y: 0; }
+.r3-hint:is([data-way="tap"], [data-way="twice"]) .r3-trail { visibility: hidden; }
+.r3-hint:is([data-way="tap"], [data-way="twice"])::before { content: ""; position: absolute; left: -35px; top: -45px; width: 46px; height: 46px; border: 6px solid #ffc247; border-radius: 50%; box-shadow: 0 0 0 2px #2b1a22, inset 0 0 0 2px #2b1a22; opacity: .9; }
+.r3-hint:has(.r3-key)::before { display: none; }
+.r3-hint[data-way="twice"]::after { content: "2×"; position: absolute; left: 32px; top: -52px; padding: 2px 10px; border: 3px solid #3a1d12; border-radius: 20px; background: #d93a24; color: #fff6e0; font: 400 22px/1.2 "Fredoka One", Nunito, sans-serif; }
+.r3-hint.now:is([data-way="tap"], [data-way="twice"])::before { animation: r3-ring .5s ease-out infinite; }
+.r3-hint.now:is([data-way="tap"], [data-way="twice"]) .r3-hand { animation: r3-tap .5s ease-in-out infinite; }
+.r3-hint.now[data-way="twice"] .r3-hand, .r3-hint.now[data-way="twice"] .r3-key { animation-duration: .28s; }
+@keyframes r3-ring { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes r3-tap { 50% { transform: translate(5px, 12px); } }
+
+/* Chegada: recado numa faixa baixa, como na Entrega, com a fachada à vista. */
+#game-screen[data-game="skate"] .r3-toast { top: auto; left: 50%; right: auto; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; padding: 10px 24px 12px; border-radius: 20px; background: #fff6e0; color: #2b1a22; text-shadow: none; font-size: clamp(17px, 4.8vw, 21px); box-shadow: 0 8px 24px #0005; }
+#game-screen[data-game="skate"] .r3-toast:empty { display: none; }
+#game-screen[data-game="skate"] .r3-hud:has(.r3-toast:not(:empty)) :is(.r3-progress, .r3-stage) { display: none; }
+
+.rotate-notice { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; box-sizing: border-box; padding: 76px 26px calc(26px + env(safe-area-inset-bottom)); text-align: center; color: #2b1a22; background: radial-gradient(circle at 50% 40%, #fff6e0 0 24%, #ffe0a0 50%, #ffc247 100%); overflow: hidden; touch-action: none; }
+.rotate-notice.hidden { display: none; }
+.rotate-notice h2 { margin: 4px 0 0; font: 400 32px/1.1 "Fredoka One", Nunito, sans-serif; color: #b3320f; }
+.rotate-notice p { margin: 0; max-width: 300px; font: 700 16px/1.45 Nunito, sans-serif; }
+.rotate-notice .overlay-btn { width: auto; min-width: 150px; margin: 10px 0 0; }
+.rotate-flags { position: absolute; top: env(safe-area-inset-top); left: -4px; right: -4px; display: flex; border-top: 3px solid #7a2b1a; }
+.rotate-flags i { flex: 1; height: 46px; margin: 0 3px; background: #d93a24 radial-gradient(circle, #ffe9c0 0 6px, transparent 7px); clip-path: polygon(0 0, 100% 0, 100% 78%, 84% 100%, 67% 78%, 50% 100%, 33% 78%, 16% 100%, 0 78%); }
+.rotate-flags i:nth-child(3n + 2) { background-color: #2f9438; }
+.rotate-flags i:nth-child(3n) { background-color: #1fa39a; }
+.rotate-stage { position: relative; width: 220px; height: 220px; }
+.rotate-arrow { position: absolute; inset: 0; overflow: visible; fill: none; stroke: #d93a24; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.rotate-phone { position: absolute; left: 62px; top: 20px; width: 96px; height: 180px; box-sizing: border-box; border: 8px solid #2b1a22; border-radius: 20px; background: #2b1a22; box-shadow: 0 12px 0 #c9701a55; transform: rotate(90deg); animation: rotate-phone 3s ease-in-out infinite; }
+.rotate-screen { position: relative; width: 100%; height: 100%; border-radius: 12px; overflow: hidden; background: linear-gradient(270deg, #d98a55 0 20%, #efcf9f 20% 34%, #59a7a3 34% 58%, #ffd9a0 58%); }
+.rotate-screen img { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px; object-fit: contain; transform: rotate(-90deg); animation: rotate-nacho 3s ease-in-out infinite; }
+@keyframes rotate-phone { 0%, 18% { transform: rotate(0); } 52%, 88% { transform: rotate(90deg); } 100% { transform: rotate(0); } }
+@keyframes rotate-nacho { 0%, 18% { transform: rotate(0); } 52%, 88% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+/* Sem movimento: o aparelho já aparece deitado, com a seta. */
+@media (prefers-reduced-motion: reduce) { .rotate-phone, .rotate-screen img, .r3-hint.now :is(.r3-hand, .r3-key), .r3-hint.now::before { animation: none !important; } }
+
+/* Celular deitado: telas em duas colunas ou enxutas, sem passar da altura e fora do recorte. */
+@media (max-height: 500px) and (orientation: landscape) {
+    #game-screen[data-game="skate"] :is(.hud-btn) { width: 42px; height: 42px; }
+    #game-screen.is-3d[data-game="skate"] .runner-controls .turbo-control { width: 66px; min-width: 66px; height: 66px; }
+    #game-screen.is-3d[data-game="skate"] .runner-controls .turbo-control small { font-size: 10px; }
+    #game-screen[data-game="skate"] .r3-progress { top: calc(60px + env(safe-area-inset-top)); left: 50%; right: auto; width: 200px; margin-left: -100px; height: 6px; }
+    #game-screen[data-game="skate"] .r3-stage { top: calc(69px + env(safe-area-inset-top)); font-size: 11px; }
+    #game-screen[data-game="skate"] .tutorial-content p { font-size: 15px; line-height: 1.35; }
+    #game-screen.active[data-game="skate"] ~ .overlay { padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+    #game-screen.active[data-game="skate"] ~ .overlay .overlay-content { max-height: 100%; box-sizing: border-box; overflow-y: auto; padding: 14px 20px 18px; }
+    #game-screen.active[data-game="skate"] ~ .overlay h2 { margin: 0 0 8px; font-size: 22px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .overlay-content { max-width: 560px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay :is(.final-score, .best-score, .register-invite, .gameover-status) { margin: 0 0 8px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .final-score { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 2px 12px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .final-score-label { margin: 0; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay #final-score-value { font-size: 40px; line-height: 1.1; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .register-invite:not(.hidden) { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .register-invite > * { flex: 1; margin: 0; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .gameover-buttons { display: flex; flex-direction: row; gap: 10px; }
+    #game-screen.active[data-game="skate"] ~ #gameover-overlay .gameover-buttons .overlay-btn { margin: 0; flex: 1; }
+    #game-screen.active[data-game="skate"] ~ #register-modal .overlay-content { max-width: 620px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; grid-auto-flow: dense; align-items: start; }
+    #game-screen.active[data-game="skate"] ~ #register-modal .overlay-content > :is(h2, .register-modal-intro, #register-code-box, .register-consent, #register-submit-btn, .register-status, .link-btn) { grid-column: 1 / -1; }
+    #game-screen.active[data-game="skate"] ~ #register-modal :is(.register-modal-intro, .register-consent, .register-label) { margin: 0 0 6px; }
+    #game-screen.active[data-game="skate"] ~ #register-modal .register-label[for="register-name-input"], #game-screen.active[data-game="skate"] ~ #register-modal #register-name-input { grid-column: 1; }
+    #game-screen.active[data-game="skate"] ~ #register-modal .register-label[for="register-phone-input"], #game-screen.active[data-game="skate"] ~ #register-modal #register-phone-input { grid-column: 2; }
+    #game-screen.active[data-game="skate"] ~ #register-modal .register-consent { margin-top: 10px; }
+}

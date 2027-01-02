@@ -85,7 +85,13 @@
     if (game === 'catcher') return 'Festa Mexicana';
     if (game === 'runner') return 'Entrega Sushinachos';
     if (game === 'ninja') return 'Sushi Ninja';
+    if (game === 'skate') return 'Nacho no Skate';
     return 'qualquer jogo';
+  }
+
+  // The server answers { scores } without positions; the demo data, { entries } with them.
+  function rankingRows(data) {
+    return data.entries || (data.scores || []).map((s, i) => ({ pos: i + 1, ...s }));
   }
 
   function numberBR(n) {
@@ -94,7 +100,7 @@
 
   function metricVerb(c) {
     const n = numberBR(c.target);
-    const prep = c.game === 'ninja' ? 'no' : 'na';
+    const prep = ['ninja', 'skate'].includes(c.game) ? 'no' : 'na';
     const gamePart = c.game ? ` ${prep} ${gameLabel(c.game)}` : ' em qualquer jogo';
     if (c.metric === 'score') {
       return c.aggregation === 'sum' ? `somar ${n} pontos${gamePart}` : `fizer ${n} pontos${gamePart}`;
@@ -108,7 +114,7 @@
   function targetHintText(metric) {
     if (metric === 'deliveries') return '🛵 Entrega Sushinachos: ~1 entrega a cada 45–60s de corrida.';
     if (metric === 'plays') return '🎮 Partidas jogadas: 1 por partida completa (~1 a 2 min cada).';
-    return '💡 Rendimento: ~370 a 400 SN Coins por minuto (equilibrado nos 3 jogos).';
+    return '💡 Rendimento: ~370 a 400 SN Coins por minuto (equilibrado entre os jogos). O Nacho no Skate tem fim: uma partida rende no máximo cerca de 2.400.';
   }
 
   function humanSummary(c) {
@@ -123,7 +129,7 @@
     if (c.startsAt && c.endsAt) parts.push(`de ${brDateOnly(c.startsAt)} a ${brDateOnly(c.endsAt)}`);
     let subject;
     if (c.challengerName) {
-      const prep = c.game === 'ninja' ? 'no' : 'na';
+      const prep = ['ninja', 'skate'].includes(c.game) ? 'no' : 'na';
       subject = `quem superar ${c.challengerName} (${numberBR(c.challengerScore)} pontos${c.game ? ` ${prep} ${gameLabel(c.game)}` : ''}) ganha ${c.prizeTitle || 'o prêmio'}`;
     } else if (c.kind === 'collective') {
       subject = `juntos, os jogadores precisam ${metricVerb(c)} para desbloquear ${c.prizeTitle || 'o prêmio'} para todo mundo`;
@@ -175,7 +181,7 @@
   const PURE = {
     pad2, brDateOnly, brDateTime, isoFromDatetimeLocalBR, datetimeLocalBRFromISO,
     formatCouponCode, isCompleteCouponCode, capitalize, weekdaysSummary, hourLabel,
-    windowSummary, gameLabel, numberBR, metricVerb, targetHintText, humanSummary, campaignStatusInfo,
+    windowSummary, gameLabel, rankingRows, numberBR, metricVerb, targetHintText, humanSummary, campaignStatusInfo,
     progressPercent, formatDuration, maskPhoneFallback, WEEKDAY_NAMES, WEEKDAY_SHORT,
   };
 
@@ -526,10 +532,10 @@
         { id: 2, name: 'Caixa Demo', email: 'caixa@sushinachos.local', role: 'caixa', disabledAt: null },
       ];
 
-      const rankingEntries = { catcher: [], runner: [], ninja: [] };
-      for (const game of ['catcher', 'runner', 'ninja']) {
+      const rankingEntries = { catcher: [], runner: [], ninja: [], skate: [] };
+      for (const game of Object.keys(rankingEntries)) {
         for (let i = 0; i < 12; i++) {
-          rankingEntries[game].push({ name: firstNames[i], score: 3000 - i * 180 - (game === 'runner' ? 0 : 200), hidden: i === 5 });
+          rankingEntries[game].push({ name: firstNames[i], score: (game === 'skate' ? 2200 : 3000) - i * 180 - (game === 'runner' ? 0 : 200), hidden: i === 5 });
         }
       }
 
@@ -538,7 +544,7 @@
         const d = new Date(now - i * DAY);
         playsPerDay.push({
           day: `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`,
-          catcher: 8 + ((i * 7) % 12), runner: 14 + ((i * 5) % 15), ninja: 6 + ((i * 3) % 10),
+          catcher: 8 + ((i * 7) % 12), runner: 14 + ((i * 5) % 15), ninja: 6 + ((i * 3) % 10), skate: 9 + ((i * 4) % 11),
         });
       }
 
@@ -563,11 +569,11 @@
           const active = campaigns.filter((c) => c.status !== 'draft' && c.status !== 'archived');
           return {
             kpis: {
-              playsToday: playsPerDay[playsPerDay.length - 1].catcher + playsPerDay[playsPerDay.length - 1].runner + playsPerDay[playsPerDay.length - 1].ninja,
+              playsToday: ['catcher', 'runner', 'ninja', 'skate'].reduce((sum, g) => sum + playsPerDay[playsPerDay.length - 1][g], 0),
               playersTotal: players.filter((p) => !p.deleted).length,
               newPlayers: 5,
-              avgDurationByGame: { catcher: 62, runner: 118, ninja: 74 },
-              playsByGame: { catcher: 91, runner: 143, ninja: 68 },
+              avgDurationByGame: { catcher: 62, runner: 118, ninja: 74, skate: 96 },
+              playsByGame: { catcher: 91, runner: 143, ninja: 68, skate: 97 },
               couponsIssued: coupons.length,
               couponsRedeemed: coupons.filter((c) => c.status === 'redeemed').length,
             },
@@ -838,18 +844,18 @@
           kpiCard('Cupons emitidos', `${k.couponsRedeemed}/${k.couponsIssued}`, 'usados/emitidos'),
         ]);
 
-        const maxTotal = Math.max(1, ...data.playsPerDay.map((d) => d.catcher + d.runner + d.ninja));
+        const maxTotal = Math.max(1, ...data.playsPerDay.map((d) => d.catcher + d.runner + d.ninja + d.skate));
         const bars = data.playsPerDay.map((d) => {
-          const total = d.catcher + d.runner + d.ninja;
+          const total = d.catcher + d.runner + d.ninja + d.skate;
           const seg = (val, cls) => val > 0 ? h('div', { class: `bar-seg ${cls}`, style: `height:${Math.max(2, (val / maxTotal) * 100)}%` }) : null;
           return h('div', { class: 'bar-day' }, [
-            h('div', { class: 'bar-stack' }, [seg(d.ninja, 'ninja'), seg(d.runner, 'runner'), seg(d.catcher, 'catcher')].filter(Boolean)),
+            h('div', { class: 'bar-stack' }, [seg(d.skate, 'skate'), seg(d.ninja, 'ninja'), seg(d.runner, 'runner'), seg(d.catcher, 'catcher')].filter(Boolean)),
             h('span', { class: 'bar-day-total' }, String(total)),
             h('span', { class: 'bar-day-label' }, d.day.slice(5).split('-').reverse().join('/')),
           ]);
         });
 
-        const avgList = h('div', { class: 'avg-duration-list' }, ['catcher', 'runner', 'ninja'].map((g) => h('div', { class: 'avg-duration-row' }, [gameLabel(g), h('strong', {}, formatDuration(k.avgDurationByGame[g]))])));
+        const avgList = h('div', { class: 'avg-duration-list' }, ['catcher', 'runner', 'ninja', 'skate'].map((g) => h('div', { class: 'avg-duration-row' }, [gameLabel(g), h('strong', {}, formatDuration(k.avgDurationByGame[g]))])));
 
         const chartCard = h('div', { class: 'card' }, [
           h('div', { class: 'section-heading' }, [h('h2', {}, 'Partidas por dia')]),
@@ -858,6 +864,7 @@
             h('span', {}, [h('span', { class: 'legend-dot catcher' }), 'Festa Mexicana']),
             h('span', {}, [h('span', { class: 'legend-dot runner' }), 'Entrega']),
             h('span', {}, [h('span', { class: 'legend-dot ninja' }), 'Sushi Ninja']),
+            h('span', {}, [h('span', { class: 'legend-dot skate' }), 'Nacho no Skate']),
           ]),
           h('h3', { class: 'avg-duration-title' }, 'Tempo médio por jogo'),
           avgList,
@@ -1009,6 +1016,7 @@
           h('option', { value: 'catcher', selected: state.game === 'catcher' }, 'Festa Mexicana'),
           h('option', { value: 'runner', selected: state.game === 'runner' }, 'Entrega Sushinachos'),
           h('option', { value: 'ninja', selected: state.game === 'ninja' }, 'Sushi Ninja'),
+          h('option', { value: 'skate', selected: state.game === 'skate' }, 'Nacho no Skate'),
         ]);
         const fMetric = h('select', { onchange: (e) => { state.metric = e.target.value; refreshLive(); } }, [
           h('option', { value: 'score', selected: state.metric === 'score' }, 'Pontuação'),
@@ -1418,12 +1426,12 @@
         guardedLoad(container, token, () => api.ranking(state.game, state.period), renderList, load);
       }
       function renderList(data) {
-        const gameTabs = h('div', { class: 'tabs' }, [['catcher', 'Festa Mexicana'], ['runner', 'Entrega'], ['ninja', 'Sushi Ninja']].map(([g, label]) =>
+        const gameTabs = h('div', { class: 'tabs' }, [['catcher', 'Festa Mexicana'], ['runner', 'Entrega'], ['ninja', 'Sushi Ninja'], ['skate', 'Nacho no Skate']].map(([g, label]) =>
           h('button', { class: `tab ${state.game === g ? 'active' : ''}`, onclick: () => { state.game = g; load(); } }, label)));
         const periodTabs = h('div', { class: 'tabs' }, [['all', 'Geral'], ['month', 'Mensal']].map(([p, label]) =>
           h('button', { class: `tab ${state.period === p ? 'active' : ''}`, onclick: () => { state.period = p; load(); } }, label)));
 
-        const entries = data.entries || [];
+        const entries = rankingRows(data);
         const list = entries.length ? h('div', { class: 'card' }, entries.map((e) => h('div', { class: `rank-row ${e.hidden ? 'hidden-row' : ''}` }, [
           h('span', { class: 'rank-pos' }, `#${e.pos}`),
           h('span', { class: 'rank-name' }, e.name),

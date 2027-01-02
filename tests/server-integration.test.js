@@ -376,7 +376,7 @@ test('integration: dashboard responds with the contracted shape', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.ok(body.kpis);
-    assert.ok(['catcher', 'runner', 'ninja'].every(g => typeof body.kpis.playsByGame[g] === 'number'));
+    assert.ok(['catcher', 'runner', 'ninja', 'skate'].every(g => typeof body.kpis.playsByGame[g] === 'number'));
     assert.ok(Array.isArray(body.playsPerDay));
     assert.equal(body.playsPerDay.length, 7);
     assert.ok(Array.isArray(body.campaigns));

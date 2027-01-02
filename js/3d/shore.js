@@ -106,7 +106,7 @@ function worldUV(g, scale) {
 }
 
 // Piso horizontal subdividido ao longo de Z, para acompanhar a curvatura.
-function floor(batch, material, color, x1, x2, y1, y2, length, uvWidth, uvLength, turn = false) {
+export function floor(batch, material, color, x1, x2, y1, y2, length, uvWidth, uvLength, turn = false) {
     const g = new THREE.PlaneGeometry(1, 1, 4, 24), p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) {
         const u = p.getX(i) + 0.5, v = p.getY(i) + 0.5, x = x1 + (x2 - x1) * u;
@@ -117,13 +117,13 @@ function floor(batch, material, color, x1, x2, y1, y2, length, uvWidth, uvLength
     batch.at(-50, 0, () => batch.add(material, g, color)); // o piso não some inteiro na esquina: é recortado
 }
 
-function signPlane(row, w, h) {
+export function signPlane(row, w, h) {
     const g = new THREE.PlaneGeometry(w, h), n = tex.SIGNS.length, uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - (row + 1 - uv.getY(i)) / n);
     return g;
 }
 
-function palm(b, rand, x, z, height, lean) {
+export function palm(b, rand, x, z, height, lean) {
     const rings = 16, points = [];
     for (let i = 0; i <= 8; i++) { const t = i / 8; points.push(new THREE.Vector3(x + lean * t * t * 1.3, t * height, z + Math.sin(t * 2) * 0.25)); }
     const curve = new THREE.CatmullRomCurve3(points);
@@ -153,7 +153,7 @@ function palm(b, rand, x, z, height, lean) {
 
 // Arbusto: esfera amassada com folhas claras por fora e escuras nas dobras, mais flores.
 // Sem flower vira moita de restinga; squash achata.
-function bush(b, rand, x, y, z, r, flower, squash = 1) {
+export function bush(b, rand, x, y, z, r, flower, squash = 1) {
     const g = new THREE.IcosahedronGeometry(r, (flower && r > 0.4 ? 4 : flower ? 2 : 1) + (b.fine ? 1 : 0)), p = g.attributes.position, seen = new Map(), shade = [];
     for (let i = 0; i < p.count; i++) {
         const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
@@ -170,7 +170,7 @@ function bush(b, rand, x, y, z, r, flower, squash = 1) {
 }
 
 // Amendoeira-da-praia: tronco torto e copa em camadas largas e achatadas.
-function almond(b, rand, x, z) {
+export function almond(b, rand, x, z) {
     const h = 3.5 + rand() * 0.5;
     b.add('matte', new THREE.CylinderGeometry(0.1, 0.17, h, 8), '#6f5646', x + 0.12, h / 2, z, 0, 0, -0.07);
     for (let i = 0; i < 5; i++) { const a = i * 1.26 + rand() * 0.4; b.add('matte', new THREE.CylinderGeometry(0.03, 0.07, 1.7, 6), '#6f5646', x + 0.25 + Math.cos(a) * 0.65, h + 0.1, z + Math.sin(a) * 0.65, Math.sin(a) * 1.05, 0, -Math.cos(a) * 1.05); }
@@ -179,7 +179,7 @@ function almond(b, rand, x, z) {
 }
 
 // Poste claro e alto com dois braços curvos, como uma gaivota.
-function gullPost(b, x, z) {
+export function gullPost(b, x, z) {
     b.add('matte', new THREE.CylinderGeometry(0.06, 0.12, 7.4, 10), '#d9d6cd', x, 3.7, z); b.round('matte', '#e9e4d8', 0.42, 0.2, 0.42, 0.04, x, 0.2, z);
     for (const s of [-1, 1]) {
         const arm = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 7.1, 0), new THREE.Vector3(s * 0.5, 7.15, 0), new THREE.Vector3(s * 1.35, 7.85, 0));
@@ -248,7 +248,7 @@ function windowUnit(b, rand, x, y, z, w, h, face, trim) {
     }
 }
 
-function lantern(b, x, y, z, color, size = 1) {
+export function lantern(b, x, y, z, color, size = 1) {
     b.add('glow', new THREE.SphereGeometry(0.2 * size, 12, 8), color, x, y, z, 0, 0, 0, 1, 1.25, 1);
     for (const s of [-1, 1]) b.add('matte', new THREE.CylinderGeometry(0.1 * size, 0.1 * size, 0.05 * size, 12), '#2a1b1a', x, y + s * 0.245 * size, z);
     b.box('matte', '#2a1b1a', 0.012, 0.3, 0.012, x, y + 0.4 * size, z);
@@ -318,7 +318,7 @@ function building(b, rand, zc, width, index) {
 }
 
 // Varal de papel picado atravessando a rua.
-function papelPicado(b, z) {
+export function papelPicado(b, z) {
     const colors = ['#e0377a', '#ffb52e', '#1fa39a', '#f2552c', '#7b4fc0', '#58a83e'], n = 17;
     const at = t => [-5.3 + t * 12, 5.1 + t * 0.5 - Math.sin(t * Math.PI) * 0.95];
     for (let i = 0; i < n; i++) {
@@ -335,7 +335,7 @@ function papelPicado(b, z) {
     }
 }
 
-function parasol(b, x, z, i) {
+export function parasol(b, x, z, i) {
     const pair = [['#e8432f', '#fff4dc'], ['#1b8f9c', '#fff4dc'], ['#ffb52e', '#fff4dc']][i % 3], ground = -0.25;
     b.add('matte', new THREE.CylinderGeometry(0.035, 0.035, 2.5, 8), '#f2e3c4', x, ground + 1.2, z, 0, 0, 0.08);
     for (let k = 0; k < 10; k++) b.add('matte', new THREE.ConeGeometry(1.5, 0.6, 2, 1, true, k * Math.PI / 5, Math.PI / 5), pair[k % 2], x - 0.1, ground + 2.45, z, 0, 0, 0.1);
@@ -528,7 +528,8 @@ export function createHills(scene) {
 }
 
 // ---- Objetos de jogo: um modelo por tipo, na origem, com a frente voltada para a câmera ----
-export function createObjects(materials, fine) {
+// only: monta só estes tipos.
+export function createObjects(materials, fine, only) {
     let b;
     const x = 0, z = 0;
     const coin = () => {
@@ -621,7 +622,7 @@ export function createObjects(materials, fine) {
         b.add('matte', new THREE.CapsuleGeometry(0.035, 0.2, 6, 10), '#4fae3f', x - 0.14, 0.52, z, 0, 0, 0.4);
     };
     const pools = {};
-    for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10], ['pepper', pepper, 2]]) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
+    for (const [kind, make, max] of [['coin', coin, 60], ['cactus', cactus, 8], ['barrier', barrier, 14], ['van', van, 24], ['arch', arch, 14], ['hole', hole, 10], ['pepper', pepper, 2]]) if (!only || only.includes(kind)) { b = new Batch(fine); make(); pools[kind] = b.instances(materials, max); }
     return pools;
 }
 

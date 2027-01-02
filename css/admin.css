@@ -23,6 +23,7 @@
   --catcher:#0f7571;
   --runner:#d93a12;
   --ninja:#7a2f95;
+  --skate:#1a659a;
   --radius:18px;
   --radius-sm:12px;
   --gap:20px;
@@ -250,6 +251,7 @@ img{max-width:100%}
 .bar-seg.catcher,.legend-dot.catcher{background:var(--catcher)}
 .bar-seg.runner,.legend-dot.runner{background:var(--runner)}
 .bar-seg.ninja,.legend-dot.ninja{background:var(--ninja)}
+.bar-seg.skate,.legend-dot.skate{background:var(--skate)}
 .bar-day-total{font-weight:900;margin-top:6px}
 .bar-day-label{font-size:13px;color:var(--ink-soft)}
 .chart-legend{display:flex;gap:6px 16px;flex-wrap:wrap;margin-top:14px;font-size:14px}

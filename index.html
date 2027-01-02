@@ -5,16 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🌵 Sushinachos Games ⚔️</title>
     <link rel="stylesheet" href="css/style.css?v=20270101-acesso">
-    <link rel="stylesheet" href="css/home.css?v=20270101-capa">
+    <link rel="stylesheet" href="css/home.css?v=20270101-tres">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌵</text></svg>">
-    <link rel="stylesheet" href="css/3d.css">
-    <!-- Corrida 3D: Three.js guardado no repositório, sem CDN nem build; só é baixado ao abrir a corrida -->
+    <!-- Na Tela de Início, o jogo abre sem as barras do navegador. -->
+    <link rel="manifest" href="assets/app.webmanifest">
+    <link rel="apple-touch-icon" href="assets/app-icon.png">
+    <meta name="apple-mobile-web-app-title" content="Sushinachos">
+    <link rel="stylesheet" href="css/3d.css?v=20270101-tres">
+    <link rel="stylesheet" href="css/ninja-3d.css?v=20270101-tres">
+    <!-- Jogos 3D: Three.js guardado no repositório, sem CDN nem build; só é baixado ao abrir um deles -->
     <!-- Os módulos de js/3d ficam um dia no cache do navegador: ao mudar qualquer um, troque a versão de todos aqui. -->
-    <script type="importmap">{"imports":{"three":"./js/3d/vendor/three-0.185.0/three.module.min.js","three/addons/":"./js/3d/vendor/three-0.185.0/addons/","./js/3d/atmosphere.js":"./js/3d/atmosphere.js?v=20270101-replay","./js/3d/corner.js":"./js/3d/corner.js?v=20270101-replay","./js/3d/effects.js":"./js/3d/effects.js?v=20270101-replay","./js/3d/game.js":"./js/3d/game.js?v=20270101-replay","./js/3d/glance.js":"./js/3d/glance.js?v=20270101-replay","./js/3d/hints.js":"./js/3d/hints.js?v=20270101-replay","./js/3d/mascot.js":"./js/3d/mascot.js?v=20270101-replay","./js/3d/pace.js":"./js/3d/pace.js?v=20270101-replay","./js/3d/shore.js":"./js/3d/shore.js?v=20270101-replay","./js/3d/sunrays.js":"./js/3d/sunrays.js?v=20270101-replay","./js/3d/textures.js":"./js/3d/textures.js?v=20270101-replay"}}</script>
-    <script src="js/3d/boot.js?v=20270101-replay"></script>
+    <script type="importmap">{"imports":{"three":"./js/3d/vendor/three-0.185.0/three.module.min.js","three/addons/":"./js/3d/vendor/three-0.185.0/addons/","./js/3d/atmosphere.js":"./js/3d/atmosphere.js?v=20270101-tres","./js/3d/climate.js":"./js/3d/climate.js?v=20270101-tres","./js/3d/corner.js":"./js/3d/corner.js?v=20270101-tres","./js/3d/effects.js":"./js/3d/effects.js?v=20270101-tres","./js/3d/game.js":"./js/3d/game.js?v=20270101-tres","./js/3d/glance.js":"./js/3d/glance.js?v=20270101-tres","./js/3d/hints.js":"./js/3d/hints.js?v=20270101-tres","./js/3d/mascot.js":"./js/3d/mascot.js?v=20270101-tres","./js/3d/pace.js":"./js/3d/pace.js?v=20270101-tres","./js/3d/promenade.js":"./js/3d/promenade.js?v=20270101-tres","./js/3d/shore.js":"./js/3d/shore.js?v=20270101-tres","./js/3d/skate.js":"./js/3d/skate.js?v=20270101-tres","./js/3d/skater.js":"./js/3d/skater.js?v=20270101-tres","./js/3d/sunrays.js":"./js/3d/sunrays.js?v=20270101-tres","./js/3d/textures.js":"./js/3d/textures.js?v=20270101-tres","./js/3d/view.js":"./js/3d/view.js?v=20270101-tres","./js/3d/ninja.js":"./js/3d/ninja.js?v=20270101-tres","./js/3d/ninja-effects.js":"./js/3d/ninja-effects.js?v=20270101-tres","./js/3d/ninja-food.js":"./js/3d/ninja-food.js?v=20270101-tres","./js/3d/ninja-garden.js":"./js/3d/ninja-garden.js?v=20270101-tres","./js/3d/ninja-sounds.js":"./js/3d/ninja-sounds.js?v=20270101-tres"}}</script>
+    <script src="js/3d/boot.js?v=20270101-tres"></script>
 </head>
 <body>
     <!-- ========== TELA DO MENU PRINCIPAL ========== -->
@@ -57,6 +62,7 @@
 
             <div class="section-label" id="games-title"><h2>Qual é a boa de hoje?</h2></div>
             <div class="games-grid">
+                <!-- Festa Mexicana fora do menu por enquanto; a aba do ranking, mais abaixo, também.
                 <button class="game-btn" data-game="catcher">
                     <canvas class="game-cover" data-cover="catcher" width="640" height="360" aria-hidden="true"></canvas>
                     <div class="game-info">
@@ -65,8 +71,9 @@
                     </div>
                     <span class="game-play">Jogar</span>
                 </button>
+                -->
 
-                <button class="game-btn" data-game="runner">
+                <button class="game-btn big" data-game="runner">
                     <canvas class="game-cover" data-cover="runner" width="640" height="360" aria-hidden="true"></canvas>
                     <div class="game-info">
                         <span class="game-name">Entrega Sushinachos</span>
@@ -75,7 +82,16 @@
                     <span class="game-play">Jogar</span>
                 </button>
 
-                <button class="game-btn" data-game="ninja">
+                <button class="game-btn big" data-game="skate">
+                    <canvas class="game-cover" data-cover="skate" width="640" height="360" aria-hidden="true"></canvas>
+                    <div class="game-info">
+                        <span class="game-name">Nacho no Skate</span>
+                        <span class="game-desc">Salte, abaixe e deslize pela orla até o restaurante.</span>
+                    </div>
+                    <span class="game-play">Jogar</span>
+                </button>
+
+                <button class="game-btn big" data-game="ninja">
                     <canvas class="game-cover" data-cover="ninja" width="640" height="360" aria-hidden="true"></canvas>
                     <div class="game-info">
                         <span class="game-name">Sushi Ninja</span>
@@ -132,6 +148,18 @@
                 <button class="overlay-btn primary" id="tutorial-start-btn">Bora jogar! →</button>
             </div>
         </div>
+    </div>
+
+    <!-- ========== AVISO DE DEITAR O CELULAR ========== -->
+    <div id="rotate-notice" class="rotate-notice hidden" role="alertdialog" aria-labelledby="rotate-title" aria-describedby="rotate-text">
+        <div class="rotate-flags" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="rotate-stage" aria-hidden="true">
+            <svg class="rotate-arrow" viewBox="0 0 220 220"><path d="M166-6a128 128 0 0 1 62 64"/><path d="m204 52 26 8 9-25"/></svg>
+            <div class="rotate-phone"><div class="rotate-screen"><img src="assets/home/mascote.webp" alt=""></div></div>
+        </div>
+        <h2 id="rotate-title">Deite o celular</h2>
+        <p id="rotate-text">O Nacho anda de skate com a tela deitada. A partida espera por você e continua de onde parou.</p>
+        <button class="overlay-btn secondary" id="rotate-menu-btn">🏠 Menu</button>
     </div>
 
     <!-- ========== OVERLAY DE PAUSE ========== -->
@@ -192,8 +220,9 @@
             <button class="back-link" id="ranking-back">◀ Voltar</button>
             <h2 class="rewards-title">🏆 Ranking</h2>
             <div class="ranking-tabs" id="ranking-game-tabs">
-                <button type="button" class="ranking-tab" data-ranking-game="catcher">Festa Mexicana</button>
+                <!-- <button type="button" class="ranking-tab" data-ranking-game="catcher">Festa Mexicana</button> -->
                 <button type="button" class="ranking-tab" data-ranking-game="runner">Entrega</button>
+                <button type="button" class="ranking-tab" data-ranking-game="skate">Skate</button>
                 <button type="button" class="ranking-tab" data-ranking-game="ninja">Sushi Ninja</button>
             </div>
             <div class="ranking-period-toggle" id="ranking-period-toggle">
@@ -266,15 +295,16 @@
 
     <!-- ========== SCRIPTS ========== -->
     <script src="js/art.js?v=20260915-sushinachos"></script>
-    <script src="js/audio.js?v=20270101-esquina3"></script>
-    <script src="js/ranking.js?v=20270101-replay"></script>
+    <script src="js/audio.js?v=20270101-tres"></script>
+    <script src="js/ranking.js?v=20270101-tres"></script>
     <script src="js/campaigns.js?v=20270101-acesso"></script>
-    <script src="js/main.js?v=20270101-acesso"></script>
+    <script src="js/main.js?v=20270101-tres"></script>
     <script src="js/pizza-catcher.js?v=20260915-sushinachos"></script>
     <script src="js/pizza-runner.js?v=20270101-replay"></script>
-    <script src="js/pizza-ninja.js?v=20260915-sushinachos"></script>
+    <script src="js/skate-rules.js?v=20270101-tres"></script>
+    <script src="js/pizza-ninja.js?v=20270101-tres"></script>
     <script src="js/home.js?v=20270101-terreno"></script>
-    <script src="js/covers.js?v=20270101-3d"></script>
+    <script src="js/covers.js?v=20270101-tres"></script>
     <!-- Estatísticas: só nos endereços publicados, para os testes locais não entrarem na conta -->
     <script defer src="https://apps-umami.jj82ur.easypanel.host/script.js" data-website-id="88e84fe4-4a6d-4298-bbb1-1eb9ab3f97fc" data-domains="sushinachos.botweb.click,apps-sushinachos.jj82ur.easypanel.host"></script>
 </body>

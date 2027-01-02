@@ -6,6 +6,9 @@
 // Usage: node scripts/dev-server.js
 // Env:   PORT (default 3000), CHEFJOHN_DEV_PASSWORD (default 'chefjohn-dev-123', dev only)
 
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
 const { PGlite } = require('@electric-sql/pglite');
 const { createPglitePool } = require('../lib/pglite-pool');
 const adminAuth = require('../lib/admin-auth');
@@ -48,7 +51,13 @@ async function main() {
 
   await seedDemo(pool);
 
-  server.createServer().listen(PORT, '0.0.0.0', () => {
+  // /ouvir só existe aqui: a página para conferir as músicas do skate perto da emenda.
+  const site = server.createServer();
+  http.createServer((req, res) => {
+    if (req.url !== '/ouvir') { site.emit('request', req, res); return; }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(fs.readFileSync(path.join(__dirname, 'ouvir.html')));
+  }).listen(PORT, '0.0.0.0', () => {
     console.log('');
     console.log(`Sushinachos Games (dev, PGlite em memória) em http://localhost:${PORT}`);
     console.log(`Backoffice em http://localhost:${PORT}/admin`);
