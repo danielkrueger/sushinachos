@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🌵 Sushinachos Games ⚔️</title>
     <link rel="stylesheet" href="css/style.css?v=20270102-altura">
-    <link rel="stylesheet" href="css/home.css?v=20270101-tres">
+    <link rel="stylesheet" href="css/home.css?v=20270102-instalar">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
@@ -115,10 +115,22 @@
             <div class="menu-actions">
                 <button class="rewards-btn" id="rewards-btn">🎁 Meus brindes</button>
                 <button class="rewards-btn" id="ranking-btn">🏆 Ranking</button>
+                <button class="rewards-btn install-btn" id="install-btn" hidden>📲 Instalar o jogo</button>
             </div>
 
             <p class="footer-text">Comida mexicana e japonesa com muita diversão.</p>
         </div>
+
+        <!-- Convite para instalar (js/install.js): só no celular, fora do app -->
+        <aside id="install-tip" class="install-tip" aria-labelledby="install-title" hidden>
+            <img src="assets/home/mascote.webp" alt="">
+            <button type="button" class="modal-close" id="install-close" aria-label="Fechar">✕</button>
+            <h2 id="install-title">Instale o jogo!</h2>
+            <p>É rápido, e a experiência fica bem melhor em tela cheia.</p>
+            <button type="button" class="play-btn" id="install-now" hidden>📲 Instalar agora</button>
+            <ol id="install-steps"></ol>
+            <p id="install-note" class="install-note" hidden>Já tem cadastro? No app, talvez seja preciso entrar de novo. Seus brindes também continuam aqui no navegador.</p>
+        </aside>
     </div>
 
     <!-- ========== TELA DO JOGO ========== -->
@@ -304,6 +316,7 @@
     <script src="js/skate-rules.js?v=20270101-tres"></script>
     <script src="js/pizza-ninja.js?v=20270101-tres"></script>
     <script src="js/home.js?v=20270101-terreno"></script>
+    <script src="js/install.js?v=20270102-instalar"></script>
     <script src="js/covers.js?v=20270101-tres"></script>
     <!-- Estatísticas: só nos endereços publicados, para os testes locais não entrarem na conta -->
     <script defer src="https://apps-umami.jj82ur.easypanel.host/script.js" data-website-id="88e84fe4-4a6d-4298-bbb1-1eb9ab3f97fc" data-domains="sushinachos.botweb.click,apps-sushinachos.jj82ur.easypanel.host"></script>

@@ -24,6 +24,7 @@ Rode os testes a partir da raiz do repositório: eles leem `js/pizza-*.js` por c
 
 - `js/main.js` — telas, tutorial, loop `requestAnimationFrame`, pausa (Escape e troca de aba), saldo de SN Coin e recordes em `localStorage` (`sushinachosTotalPoints`, `sushinachosBestScores`; com fallback para legados). Guarda o nome do jogador (`sushinachosPlayerName`) e controla a faixa de campanhas, o cadastro, o envio da partida no game over, "Meus brindes", e tela de ranking.
 - `js/home.js` e `css/home.css` — página inicial: a rolagem move as camadas e faz o mascote correr até o restaurante (só enfeite, não mexe no saldo). As imagens de `assets/home/` são capturas do cenário de `js/3d`: se o mascote ou a orla mudarem lá, precisam ser refeitas.
+- `js/install.js` — balão que convida a instalar o jogo (manifesto em `assets/app.webmanifest`): um toque no Chrome do Android, passo a passo no Safari do iPhone. Não há service worker: o app instalado precisa de internet.
 - `js/campaigns.js` — cliente de `/api/campaigns`, `/api/players`, `/api/players/me` e `/api/plays`.
 - `js/ranking.js` — cliente HTTP fino para `/api/session` e `/api/ranking`.
 - `js/pizza-catcher.js` — jogo em Canvas, fora do menu por enquanto: para voltar, tire do comentário o cartão e a aba do ranking em `index.html`. `js/pizza-runner.js` (`RunnerRules`) e `js/skate-rules.js` (`SkateRules`) têm só as regras da Entrega e do skate, sem desenho.
