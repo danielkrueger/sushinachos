@@ -709,7 +709,7 @@
       root.appendChild(shell.el);
       const token = ++renderToken;
       dispatchPage(section, hash, shell.content, token);
-      shell.content.focus();
+      shell.content.focus({ preventScroll: true });
     }
 
     function dispatchPage(section, hash, container, token) {
@@ -768,7 +768,7 @@
     }
     function showError(container, err, retry) {
       const msg = err && err.network ? 'Falha de rede. Verifique sua conexão e tente novamente.' : (err && err.message) || 'Algo deu errado.';
-      setChildren(container, h('div', { class: 'state-box error' }, [h('p', {}, msg), retry ? h('button', { class: 'btn btn-secondary btn-sm', onclick: retry, style: 'margin-top:10px' }) : null].filter(Boolean)));
+      setChildren(container, h('div', { class: 'state-box error' }, [h('p', {}, msg), retry ? h('button', { class: 'btn btn-secondary btn-sm', onclick: retry }) : null].filter(Boolean)));
       if (retry) container.querySelector('button').textContent = 'Tentar de novo';
     }
     function showEmpty(container, label) {
@@ -825,7 +825,7 @@
         h('div', { class: 'login-card' }, [
           h('img', { class: 'login-logo', src: 'assets/logo-sushinachos.png?v=20260915-logo', alt: '' }),
           h('h1', {}, ['Sushinachos ', h('span', {}, 'PAINEL')]),
-          h('p', { class: 'login-sub' }, 'ACESSO DA EQUIPE'),
+          h('p', { class: 'login-sub' }, 'Acesso da equipe'),
           MOCK ? h('p', { class: 'login-sub' }, 'Modo demonstração: qualquer senha funciona; e-mail com "caixa" entra como caixa.') : null,
           form,
         ].filter(Boolean)),
@@ -865,7 +865,7 @@
             h('span', {}, [h('span', { class: 'legend-dot runner' }), 'Entrega']),
             h('span', {}, [h('span', { class: 'legend-dot ninja' }), 'Sushi Ninja']),
           ]),
-          h('h3', { style: 'margin-top:18px;font-size:13px;color:var(--ink-soft-2)' }, 'Tempo médio por jogo'),
+          h('h3', { class: 'avg-duration-title' }, 'Tempo médio por jogo'),
           avgList,
         ]);
 
@@ -877,9 +877,9 @@
               h('div', { class: 'mini-campaign-top' }, [h('strong', {}, c.title), c.live ? h('span', { class: 'badge badge-live' }, [h('span', { class: 'dot' }), 'Ao vivo']) : h('span', { class: 'badge badge-scheduled' }, 'Agendada')]),
               h('div', { class: 'progress-track' }, h('div', { class: 'progress-fill', style: `width:${pct}%` })),
               h('div', { class: 'mini-campaign-meta' }, [
-                `${numberBR(c.progress)} / ${numberBR(c.target)}`,
-                `Cupons ${c.couponsRedeemed}/${c.couponsIssued}`,
-                `Estoque: ${c.stockLeft === null ? 'ilimitado' : numberBR(c.stockLeft)}`,
+                h('span', {}, `${numberBR(c.progress)} / ${numberBR(c.target)}`),
+                h('span', {}, `Cupons ${c.couponsRedeemed}/${c.couponsIssued}`),
+                h('span', {}, `Estoque: ${c.stockLeft === null ? 'ilimitado' : numberBR(c.stockLeft)}`),
               ]),
             ]);
           })) : h('div', { class: 'state-box' }, 'Nenhuma campanha ativa agora.'),
@@ -917,8 +917,8 @@
               h('div', { class: 'campaign-row-title' }, [c.title, ' ', badge]),
               h('div', { class: 'campaign-row-sub' }, `${c.kind === 'collective' ? 'Meta coletiva' : 'Desafio'} · ${gameLabel(c.game)}`),
               h('div', { class: 'campaign-row-stats' }, [
-                `Participantes: ${numberBR(c.participants || 0)}`,
-                `Cupons: ${c.couponsRedeemed || 0}/${c.couponsIssued || 0}`,
+                h('span', {}, `Participantes: ${numberBR(c.participants || 0)}`),
+                h('span', {}, `Cupons: ${c.couponsRedeemed || 0}/${c.couponsIssued || 0}`),
               ]),
             ]),
             h('div', { class: 'campaign-row-actions' }, actions),
@@ -1109,7 +1109,7 @@
         previewEl = h('div', { class: 'preview-card' });
         summaryEl = h('p', {});
 
-        const formGroups = h('div', { class: 'form-grid' }, [
+        const formGroups = h('div', { class: 'form-grid campaign-form' }, [
           h('div', { class: 'form-group' }, [h('h3', {}, 'Chamada'), h('div', { class: 'field' }, [h('label', {}, 'Título'), fTitle]), h('div', { class: 'field' }, [h('label', {}, 'Chamada curta do card'), fBanner]), h('div', { class: 'field' }, [h('label', {}, 'Descrição (regras para o cliente)'), fDesc])]),
           h('div', { class: 'form-group' }, [h('h3', {}, 'Objetivo'), h('div', { class: 'form-row three' }, [
             h('div', { class: 'field' }, [h('label', {}, 'Tipo'), fKind]),
@@ -1138,8 +1138,10 @@
             h('div', { class: 'field' }, [h('label', {}, 'Estoque'), fStock]),
             h('div', { class: 'field' }, [h('label', {}, 'Limite por jogador'), fLimit]),
           ]), h('div', { class: 'field' }, [h('label', {}, 'Status'), fStatus])]),
-          h('div', { class: 'form-group' }, [h('h3', {}, 'Prévia ao vivo do card'), h('div', { class: 'preview-wrap' }, previewEl)]),
-          h('div', { class: 'form-group' }, [h('h3', {}, 'Resumo em linguagem humana'), h('div', { class: 'summary-box' }, summaryEl)]),
+          h('div', { class: 'campaign-aside' }, [
+            h('div', {}, previewEl),
+            h('div', { class: 'form-group' }, [h('h3', {}, 'Resumo'), h('div', { class: 'summary-box' }, summaryEl)]),
+          ]),
           errorsEl,
           h('div', { class: 'form-actions' }, [
             h('a', { href: '#/campanhas', class: 'btn btn-ghost' }, 'Cancelar'),
@@ -1147,7 +1149,7 @@
           ]),
         ]);
 
-        setChildren(container, [h('div', { class: 'card templates-card' }, [h('div', { class: 'section-heading' }, h('h2', {}, 'Modelos prontos')), templatesGrid]), formGroups]);
+        setChildren(container, [h('div', { class: 'card' }, [h('div', { class: 'section-heading' }, h('h2', {}, 'Modelos prontos')), templatesGrid]), formGroups]);
         rerenderFields();
 
         async function onSave() {
@@ -1197,7 +1199,7 @@
     /* ================= Validar cupom ================= */
     // Code for a customer whose phone lost the registration, so the coupons open on it again.
     function recoveryCard() {
-      const phone = h('input', { type: 'tel', inputmode: 'numeric', autocomplete: 'off', placeholder: '(47) 99999-9999', 'aria-label': 'WhatsApp do cliente' });
+      const phone = h('input', { type: 'tel', id: 'recovery-phone', inputmode: 'numeric', autocomplete: 'off', placeholder: '(47) 99999-9999' });
       const btn = h('button', { class: 'btn btn-primary btn-block', type: 'submit' }, 'Gerar código');
       const result = h('div', { 'aria-live': 'polite' });
       async function onSubmit(e) {
@@ -1207,7 +1209,7 @@
         try {
           const res = await api.recoveryCode(phone.value);
           setChildren(result, h('div', { class: 'coupon-result ok' }, [
-            h('div', { class: 'coupon-result-title' }, res.code),
+            h('div', { class: 'coupon-result-title code' }, res.code),
             h('p', { class: 'coupon-result-line' }, [h('strong', {}, res.player.name), ` · ${res.player.phoneMasked}`]),
             h('p', { class: 'coupon-result-line' }, `Vale uma vez, até ${brDateTime(res.expiresAt).split(' ')[1]}. O cliente digita o código no cadastro do jogo.`),
           ]));
@@ -1218,11 +1220,9 @@
         btn.disabled = false;
       }
       return h('form', { class: 'coupon-input-card', onsubmit: onSubmit }, [
-        h('div', { class: 'field' }, [
-          h('label', {}, 'Recuperar acesso do cliente'),
-          h('p', { class: 'coupon-result-line' }, 'Antes, peça para o cliente abrir o WhatsApp dele e mostrar o número no perfil. O código dá acesso aos cupons desse número e encerra o acesso nos outros aparelhos.'),
-          phone,
-        ]),
+        h('h2', {}, 'Recuperar acesso do cliente'),
+        h('p', { class: 'coupon-help' }, 'Antes, peça para o cliente abrir o WhatsApp dele e mostrar o número no perfil. O código dá acesso aos cupons desse número e encerra o acesso nos outros aparelhos.'),
+        h('div', { class: 'field' }, [h('label', { for: 'recovery-phone' }, 'WhatsApp do cliente'), phone]),
         btn, result,
       ]);
     }
@@ -1230,8 +1230,7 @@
     function renderCupons(container) {
       const state = { history: [] };
       const input = h('input', {
-        class: 'coupon-input', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: 'SN-____-____',
-        'aria-label': 'Código do cupom',
+        class: 'coupon-input', id: 'coupon-code', type: 'text', inputmode: 'text', autocomplete: 'off', placeholder: 'SN-____-____',
       });
       input.value = 'SN-';
       const consultBtn = h('button', { class: 'btn btn-primary btn-block', disabled: true }, 'Consultar');
@@ -1323,14 +1322,15 @@
       }
 
       setChildren(container, h('div', { class: 'coupon-page' }, [
-        h('div', { class: 'coupon-input-card' }, [
-          h('label', { for: undefined, class: 'field' }, []),
-          h('div', { class: 'field' }, [h('label', {}, 'Código do cupom'), input]),
-          consultBtn,
+        h('div', { class: 'coupon-main' }, [
+          h('div', { class: 'coupon-input-card' }, [
+            h('div', { class: 'field' }, [h('label', { for: 'coupon-code' }, 'Código do cupom'), input]),
+            consultBtn,
+          ]),
+          resultRegion,
+          h('div', { class: 'card' }, [h('h3', { class: 'coupon-history-title' }, 'Histórico desta sessão'), historyRegion]),
         ]),
-        resultRegion,
         recoveryCard(),
-        h('div', {}, [h('h3', { style: 'font-size:13px;color:var(--ink-soft-2);margin-bottom:10px' }, 'Histórico desta sessão'), historyRegion]),
       ]));
       input.focus();
     }
@@ -1339,19 +1339,23 @@
     function renderJogadores(container, token) {
       const state = { q: '', page: 1 };
       let debounceTimer = null;
+      let lastRequest = 0;
+
+      // A busca fica fora da área recarregada: recriar o campo tiraria o cursor de quem está digitando.
+      const searchInput = h('input', { type: 'search', placeholder: 'Buscar por nome ou telefone', oninput: onSearch, 'aria-label': 'Buscar jogadores' });
+      const csvBtn = h('button', { class: 'btn btn-secondary', onclick: onExport }, 'Exportar CSV');
+      const results = h('div', { class: 'players-results' });
+      setChildren(container, [h('div', { class: 'players-toolbar' }, [h('div', { class: 'field' }, searchInput), csvBtn]), results]);
 
       function load() {
-        guardedLoad(container, token, () => api.listPlayers(state.q, state.page), renderList, load);
+        const request = ++lastRequest;
+        // Resposta de uma busca anterior pode chegar depois da atual.
+        guardedLoad(results, token, () => api.listPlayers(state.q, state.page), (data) => { if (request === lastRequest) renderList(data); }, load);
       }
 
       function renderList(data) {
-        const searchInput = h('input', { type: 'search', placeholder: 'Buscar por nome ou telefone', value: state.q, oninput: onSearch, 'aria-label': 'Buscar jogadores' });
-        const csvBtn = h('button', { class: 'btn btn-secondary', onclick: onExport }, 'Exportar CSV');
-        const toolbar = h('div', { class: 'players-toolbar' }, [h('div', { class: 'field' }, searchInput), csvBtn]);
-
         if (!data.players.length) {
-          setChildren(container, [toolbar, h('div', { class: 'card' }, h('div', { class: 'state-box' }, 'Nenhum jogador encontrado.'))]);
-          bindSearch(searchInput);
+          setChildren(results, h('div', { class: 'card' }, h('div', { class: 'state-box' }, 'Nenhum jogador encontrado.')));
           return;
         }
 
@@ -1366,8 +1370,7 @@
           h('button', { class: 'btn btn-ghost btn-sm', disabled: state.page >= data.pages, onclick: () => { state.page++; load(); } }, 'Próxima →'),
         ]);
 
-        setChildren(container, [toolbar, h('div', { class: 'card' }, [table, cards]), pager]);
-        bindSearch(searchInput);
+        setChildren(results, [h('div', { class: 'card' }, [table, cards]), pager]);
 
         function rowTr(p) {
           return h('tr', {}, [
@@ -1391,13 +1394,10 @@
         }
       }
 
-      function bindSearch(searchInput) {
-        searchInput.addEventListener('input', () => {
-          clearTimeout(debounceTimer);
-          debounceTimer = setTimeout(() => { state.q = searchInput.value; state.page = 1; load(); }, 350);
-        });
+      function onSearch() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => { state.q = searchInput.value; state.page = 1; load(); }, 350);
       }
-      function onSearch() { /* handled via bindSearch debounce */ }
 
       async function onExport() {
         try {
