@@ -29,7 +29,7 @@ Get-ChildItem js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXIT
 
 Os testes cobrem coleta persistente, colisão atravessada entre quadros, salto/deslize, faixas livres, gestos, encerramento único, cancelamento de partidas destruídas, saldo não negativo e cortes.
 
-A corrida é em 3D (Three.js guardado em `js/3d/vendor`, requer WebGL2). Os demais jogos usam arte Canvas com sombras e volumes e não requerem WebGL.
+A corrida e o Sushi Ninja são em 3D (Three.js guardado em `js/3d/vendor`, requer WebGL2). Sem WebGL2 a corrida não abre, e o Ninja continua em Canvas 2D. A Festa Mexicana usa arte Canvas e não requer WebGL.
 
 O saldo de SN Coin e os recordes permanecem no localStorage. Brindes são reais: campanhas (desafio do Chef, horário turbinado, meta coletiva) emitem cupons no servidor, validados pelo caixa no backoffice.
 
